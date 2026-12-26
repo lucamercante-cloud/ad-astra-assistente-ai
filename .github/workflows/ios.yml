@@ -18,6 +18,8 @@ concurrency:
 
 env:
   FLUTTER_VERSION: 3.50.4
+  # Da aggiornare insieme alla versione (releases_macos.json, archivio x64).
+  FLUTTER_SHA256: e8bda45ddb055a6358e5d466f98390a713e52de3703980fd248e9660be03a539
 
 jobs:
   build:
@@ -31,15 +33,32 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Archivio ufficiale: contiene già Dart e gli strumenti di Flutter.
       - name: Installa Flutter
+        timeout-minutes: 15
         run: |
-          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o flutter.zip "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_${FLUTTER_VERSION}-stable.zip"
+          echo "$FLUTTER_SHA256  flutter.zip" | shasum -a 256 -c -
+          unzip -q flutter.zip
+          rm flutter.zip
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
-      - run: flutter --disable-analytics
-      - run: flutter pub get --enforce-lockfile
-      - run: flutter analyze
-      - run: flutter test
+      - name: Controlla Flutter
+        timeout-minutes: 5
+        run: flutter --version
+
+      - name: Scarica i pacchetti
+        timeout-minutes: 10
+        run: flutter pub get --enforce-lockfile
+
+      - name: Analizza il codice
+        timeout-minutes: 10
+        run: flutter analyze
+
+      - name: Esegui i test
+        timeout-minutes: 10
+        run: flutter test
 
       - name: Compila senza firma
         run: flutter build ios --release --no-codesign
