@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { createServer } from 'http';
 import app from './app';
 import mongoose from 'mongoose';
+import { attachTranscriptionGateway } from './api/transcription/transcription.gateway';
 
 const port = Number(process.env.PORT) || 3000;
 const mongoUri = process.env.MONGODB_URI;
@@ -20,7 +21,9 @@ mongoose.set('debug', process.env.NODE_ENV === 'development');
 mongoose.set('bufferCommands', false);
 mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 5000 })
     .then(_ => {
-        createServer(app).listen(port, () => {
+        const server = createServer(app);
+        attachTranscriptionGateway(server);
+        server.listen(port, () => {
             console.log(`Server listening on port ${port}`);
         });
     })

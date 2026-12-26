@@ -1,3 +1,5 @@
+import 'package:ad_astra/features/transcription/data/transcription_client.dart';
+import 'package:ad_astra/features/transcription/domain/transcript.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -15,27 +17,112 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  group('Microfono', () {
-    testWidgets('concesso, negato e assente', (tester) async {
-      Future<bool> Function() answer = () async => throw Exception('no device');
-      await tester.pumpApp(microphone: () => answer());
+  group('Registrazione', () {
+    const hello = FinalText([
+      TranscriptSegment(speaker: 0, text: 'Buongiorno.', start: 0),
+      TranscriptSegment(speaker: 1, text: 'Salve!', start: 2),
+    ]);
 
-      Future<void> tapButton() async {
-        await tester.tap(find.text('Consenti il microfono'));
+    // Nei test di interfaccia il tempo è simulato: la chiusura dell'audio e il
+    // database hanno bisogno anche di un po' di tempo reale.
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
         await tester.pumpAndSettle();
       }
+    }
 
-      await tapButton();
-      expect(find.textContaining('non disponibile'), findsOneWidget);
+    Future<void> startRecording(WidgetTester tester) async {
+      await tester.tap(find.text('Inizia a registrare'));
+      await settle(tester);
+      await tester.tap(find.text('Sì, registra'));
+      await settle(tester);
+    }
 
-      answer = () async => false;
-      await tapButton();
+    testWidgets('dal consenso all\'archivio', (tester) async {
+      final microphone = FakeMicrophone();
+      final client = FakeClient();
+      await tester.pumpApp(microphone: microphone, client: client);
+
+      // senza consenso non parte nulla
+      await tester.tap(find.text('Inizia a registrare'));
+      await settle(tester);
+      await tester.tap(find.text('Annulla'));
+      await settle(tester);
+      expect(client.connections, isEmpty);
+
+      await startRecording(tester);
+      expect(find.text('Registrazione in corso'), findsOneWidget);
+      expect(microphone.isOn, isTrue);
+
+      microphone.speak(65);
+      client.last.emit(const PartialText('buongior'));
+      await settle(tester);
+      expect(find.text('01:05'), findsOneWidget);
+      expect(find.text('buongior'), findsOneWidget);
+
+      client.last.emit(hello);
+      await settle(tester);
+      expect(find.text('buongior'), findsNothing);
+      expect(find.text('Persona 2 · 00:02'), findsOneWidget);
+
+      await tester.tap(find.text('Ferma e salva'));
+      await settle(tester);
+      expect(microphone.isOn, isFalse);
+      expect(client.last.stopRequested, isTrue);
+      expect(client.last.closed, isTrue);
+
+      // si apre il dettaglio: rinomina una persona
+      await tester.tap(find.text('Persona 1 · 00:00'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'Anna');
+      await tester.tap(find.text('Salva'));
+      await settle(tester);
+      expect(find.text('Anna · 00:00'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Elimina'));
+      await settle(tester);
+      await tester.tap(find.text('Elimina'));
+      await settle(tester);
+      expect(find.text('Nessuna trascrizione salvata.'), findsOneWidget);
+    });
+
+    testWidgets('senza permesso spiega cosa fare', (tester) async {
+      final client = FakeClient();
+      await tester.pumpApp(
+        microphone: FakeMicrophone(granted: false),
+        client: client,
+      );
+      await startRecording(tester);
       expect(find.textContaining('Permesso negato'), findsOneWidget);
+      expect(client.connections, isEmpty);
+    });
 
-      answer = () async => true;
-      await tapButton();
-      expect(find.text('Microfono attivo e pronto.'), findsOneWidget);
-      expect(find.text('Consenti il microfono'), findsNothing);
+    testWidgets('alla soglia si ferma e conserva il testo', (tester) async {
+      final microphone = FakeMicrophone();
+      final client = FakeClient();
+      await tester.pumpApp(microphone: microphone, client: client);
+      await startRecording(tester);
+      client.last.emit(hello);
+      client.last.emit(const TranscriptionEnd('limit'));
+      await settle(tester);
+
+      expect(find.textContaining('Limite gratuito raggiunto'), findsOneWidget);
+      expect(microphone.isOn, isFalse);
+      await openTab(tester, 'Archivio');
+      expect(find.textContaining('Registrazione del'), findsOneWidget);
+    });
+
+    testWidgets('senza voce non salva nulla', (tester) async {
+      await tester.pumpApp();
+      await startRecording(tester);
+      await tester.tap(find.text('Ferma e salva'));
+      await settle(tester);
+      expect(find.textContaining('Nessuna voce'), findsOneWidget);
+      await openTab(tester, 'Archivio');
+      expect(find.text('Nessuna trascrizione salvata.'), findsOneWidget);
     });
   });
 

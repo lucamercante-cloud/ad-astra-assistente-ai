@@ -1,6 +1,6 @@
-export type UsageService = 'deepgram' | 'groq-text' | 'groq-whisper' | 'plantnet' | 'vision';
+export type UsageService = 'deepgram' | 'groq-text' | 'groq-whisper' | 'plantnet' | 'vision' | 'render';
 
-export type UsageUnit = 'requests' | 'audioSeconds' | 'microDollars';
+export type UsageUnit = 'requests' | 'audioSeconds' | 'microDollars' | 'bytes';
 
 export type UsagePeriod = 'hour' | 'day' | 'month' | 'total';
 

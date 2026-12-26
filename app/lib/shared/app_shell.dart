@@ -54,6 +54,11 @@ class _AppShellState extends ConsumerState<AppShell> {
             selectedIcon: Icon(Icons.mic),
             label: 'Registra',
           ),
+          NavigationDestination(
+            icon: Icon(Icons.article_outlined),
+            selectedIcon: Icon(Icons.article),
+            label: 'Archivio',
+          ),
           NavigationDestination(icon: Icon(Icons.data_usage), label: 'Consumi'),
           NavigationDestination(
             icon: Icon(Icons.settings_outlined),

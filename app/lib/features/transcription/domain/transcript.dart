@@ -1,0 +1,64 @@
+/// Una frase, o parte di frase, detta dalla stessa persona.
+class TranscriptSegment {
+  const TranscriptSegment({
+    required this.speaker,
+    required this.text,
+    required this.start,
+  });
+
+  final int? speaker;
+  final String text;
+
+  /// Secondi dall'inizio della registrazione.
+  final double start;
+}
+
+/// Una riga dell'archivio, senza il testo.
+class TranscriptSummary {
+  const TranscriptSummary({
+    required this.id,
+    required this.title,
+    required this.startedAt,
+    required this.duration,
+  });
+
+  final int id;
+  final String? title;
+  final DateTime startedAt;
+  final Duration duration;
+}
+
+class Transcript {
+  const Transcript({
+    required this.summary,
+    required this.segments,
+    required this.speakerNames,
+  });
+
+  final TranscriptSummary summary;
+  final List<TranscriptSegment> segments;
+  final Map<int, String> speakerNames;
+
+  String speakerLabel(int speaker) =>
+      speakerNames[speaker] ?? 'Persona ${speaker + 1}';
+
+  /// Unisce le frasi consecutive della stessa persona, per leggerle meglio.
+  List<TranscriptSegment> get paragraphs {
+    final result = <TranscriptSegment>[];
+    for (final segment in segments) {
+      if (result.isNotEmpty && result.last.speaker == segment.speaker) {
+        final last = result.removeLast();
+        result.add(
+          TranscriptSegment(
+            speaker: last.speaker,
+            text: '${last.text} ${segment.text}',
+            start: last.start,
+          ),
+        );
+      } else {
+        result.add(segment);
+      }
+    }
+    return result;
+  }
+}

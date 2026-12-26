@@ -21,5 +21,9 @@ export const usageLimits: Record<UsageService, UsageLimit[]> = {
     // il mese di Google segue l'ora del Pacifico: con UTC il contatore ripartirebbe troppo presto
     vision: [
         { unit: 'requests', period: 'month', quota: 1000, threshold: 900, timeZone: 'America/Los_Angeles' }
+    ],
+    // traffico in uscita; conta solo questa app, ma la quota è di tutto il workspace
+    render: [
+        { unit: 'bytes', period: 'month', quota: 5_000_000_000, threshold: 4_500_000_000 }
     ]
 };

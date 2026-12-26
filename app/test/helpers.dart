@@ -1,10 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:ad_astra/core/api_client.dart';
+import 'package:ad_astra/core/api_exception.dart';
+import 'package:ad_astra/core/database.dart';
 import 'package:ad_astra/features/settings/data/settings_repository.dart';
 import 'package:ad_astra/features/settings/domain/app_settings.dart';
 import 'package:ad_astra/features/transcription/data/microphone_service.dart';
+import 'package:ad_astra/features/transcription/data/transcription_client.dart';
 import 'package:ad_astra/main.dart';
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -27,13 +34,82 @@ class FakeSettingsRepository implements SettingsRepository {
 }
 
 class FakeMicrophone implements MicrophoneService {
-  FakeMicrophone(this.answer);
+  FakeMicrophone({this.granted = true});
 
-  final Future<bool> Function() answer;
+  bool granted;
+  StreamController<Uint8List>? _audio;
+
+  bool get isOn => _audio != null;
+
+  void speak(int seconds) =>
+      _audio!.add(Uint8List(seconds * MicrophoneService.bytesPerSecond));
 
   @override
-  Future<bool> requestPermission() => answer();
+  Future<bool> requestPermission() async => granted;
+
+  @override
+  Future<Stream<Uint8List>> start() async =>
+      (_audio = StreamController<Uint8List>()).stream;
+
+  @override
+  Future<void> stop() async {
+    unawaited(_audio?.close());
+    _audio = null;
+  }
+
+  @override
+  Future<void> dispose() async {}
 }
+
+/// Finto servizio di trascrizione, comandato dal test.
+class FakeClient implements TranscriptionClient {
+  final connections = <FakeConnection>[];
+  bool online = true;
+
+  FakeConnection get last => connections.last;
+
+  @override
+  Future<TranscriptionConnection> connect(AppSettings settings) async {
+    if (!online) throw const ApiException(ApiErrorKind.offline);
+    final connection = FakeConnection();
+    connections.add(connection);
+    connection.emit(const TranscriptionReady());
+    return connection;
+  }
+}
+
+class FakeConnection implements TranscriptionConnection {
+  final _events = StreamController<TranscriptionEvent>();
+  int receivedBytes = 0;
+  bool stopRequested = false;
+  bool closed = false;
+
+  void emit(TranscriptionEvent event) => _events.add(event);
+  void drop() => unawaited(_events.close());
+
+  @override
+  Stream<TranscriptionEvent> get events => _events.stream;
+
+  @override
+  void sendAudio(Uint8List audio) => receivedBytes += audio.length;
+
+  @override
+  void requestStop() {
+    stopRequested = true;
+    emit(const TranscriptionEnd('completed'));
+  }
+
+  @override
+  void close() => closed = true;
+}
+
+AppDatabase memoryDatabase() => AppDatabase(
+  DatabaseConnection(
+    NativeDatabase.memory(),
+    // evita timer in sospeso alla fine dei test
+    closeStreamsSynchronously: true,
+  ),
+);
 
 http.Response jsonResponse(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
@@ -88,9 +164,13 @@ extension PumpApp on WidgetTester {
   Future<void> pumpApp({
     FakeSettingsRepository? settings,
     MockClientHandler backend = fakeBackend,
-    Future<bool> Function()? microphone,
+    FakeMicrophone? microphone,
+    FakeClient? client,
+    AppDatabase? database,
     bool settle = true,
   }) async {
+    final db = database ?? memoryDatabase();
+    addTearDown(db.close);
     await pumpWidget(
       ProviderScope(
         retry: (_, _) => null,
@@ -100,8 +180,10 @@ extension PumpApp on WidgetTester {
           ),
           httpClientProvider.overrideWithValue(MockClient(backend)),
           microphoneServiceProvider.overrideWithValue(
-            FakeMicrophone(microphone ?? () async => true),
+            microphone ?? FakeMicrophone(),
           ),
+          transcriptionClientProvider.overrideWithValue(client ?? FakeClient()),
+          databaseProvider.overrideWithValue(db),
         ],
         child: const AdAstraApp(),
       ),

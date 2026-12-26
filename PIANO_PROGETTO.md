@@ -39,6 +39,14 @@ Regole:
 - Il backend verifica i limiti del servizio scelto, qualunque sia la scelta dell'app.
 - I due servizi stanno in `providers/` dietro un'interfaccia comune.
 
+Decisioni della tappa 2 (verificate il 26/12/2026):
+- Deepgram Nova-3, italiano, con `punctuate` e non `smart_format` (che trasforma "Secondo me" in "2º me") e con `mip_opt_out`.
+- Si salva **solo il testo**, mai l'audio. Il testo si salva man mano che arriva.
+- L'app invia PCM 16 bit, mono, 16 kHz. Deepgram accetta in diretta anche AAC (ADTS), provato: da usare per ridurre il traffico; serve contare il tempo e non i byte.
+- Se cade la rete l'app conserva fino a 90 secondi di audio e si ricollega; dopo la riconnessione le persone ricevono numeri nuovi.
+- Distinzione di chi parla: con voci sintetiche non è affidabile, da provare con persone vere.
+- Registrazione e archivio funzionano solo sull'iPhone, non in Chrome.
+
 ## 4. Stack
 - **App:** Flutter, Dart, Riverpod (stato), go_router (navigazione), Drift (database locale).
 - **Backend:** Node.js, TypeScript, Express, `ws` (WebSocket), MongoDB Atlas (piano gratuito M0) per i consumi, class-validator e class-transformer per la validazione (come negli esempi); regole di stile nella skill `backend-stile`.
@@ -107,10 +115,11 @@ Se i progetti di esempio usano una struttura diversa, **seguire gli esempi** e s
 | Groq Whisper (audio) | da verificare nella console; indicativi: 100 richieste e 7.200 secondi di audio al giorno, 1.800 secondi all'ora, minimo 10 secondi conteggiati per richiesta | 90% |
 | Pl@ntNet | 500 identificazioni al giorno | 450 |
 | Google Vision | 1.000 usi al mese | 900 |
+| Render (traffico in uscita) | 5 GB al mese per tutto il workspace; **non inserire mai una carta** | 4,5 GB |
 
 - Il backend **prenota l'uso prima** della chiamata e rifiuta se supera la soglia.
 - Contare anche le richieste fallite, per prudenza.
-- Per lo streaming, contare i secondi durante la sessione e chiuderla alla soglia. Con la diarization il costo può essere maggiore: calcolarlo.
+- Per lo streaming, contare i secondi durante la sessione e chiuderla alla soglia. Deepgram si conta a prezzo pieno, diarization compresa: 0,0097 $ al minuto.
 - Se il database dei consumi non è disponibile, **bloccare** le chiamate.
 - Google: impostare anche una quota massima in Google Cloud. L'avviso di budget avvisa ma non blocca.
 - Il contatore conta solo ciò che passa dal backend: non usare le stesse chiavi altrove.
@@ -131,7 +140,7 @@ Non salvare mai password o Apple ID nel repository.
 ## 10. Tappe
 Ogni tappa si chiude solo quando funziona ed è provata.
 - [ ] **0. Preparazione:** installare Git, Node.js e Flutter; creare il repository GitHub, gli account (Render, Atlas, servizi) e le chiavi; app vuota con richiesta del microfono **installata sull'iPhone** (subito, per scoprire i problemi presto).
-- [ ] **1. Base:** backend con autenticazione e contatore dei consumi su Atlas (con test), primo deploy su Render; tema e navigazione dell'app.
+- [x] **1. Base:** backend con autenticazione e contatore dei consumi su Atlas (con test), primo deploy su Render; tema e navigazione dell'app.
 - [ ] **2. Trascrizione:** F1, F2, salvataggio locale.
 - [ ] **3. Analisi:** F3, F4, F5 (testi lunghi divisi in blocchi).
 - [ ] **4. Sul telefono:** F7, F9, F10.

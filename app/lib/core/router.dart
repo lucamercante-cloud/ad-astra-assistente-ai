@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/settings/presentation/settings_page.dart';
-import '../features/transcription/presentation/microphone_page.dart';
+import '../features/transcription/presentation/archive_page.dart';
+import '../features/transcription/presentation/record_page.dart';
+import '../features/transcription/presentation/transcript_page.dart';
 import '../features/usage/presentation/usage_page.dart';
 import '../shared/app_shell.dart';
 
@@ -21,7 +23,24 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/registra',
-                builder: (context, state) => const MicrophonePage(),
+                builder: (context, state) => const RecordPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/archivio',
+                builder: (context, state) => const ArchivePage(),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    // -1 non esiste: la pagina mostra "non trovata"
+                    builder: (context, state) => TranscriptPage(
+                      id: int.tryParse(state.pathParameters['id']!) ?? -1,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
