@@ -5,7 +5,7 @@ App mobile a uso personale che trascrive conversazioni, le elabora con l'AI e ri
 
 ## 2. Vincoli
 - Solo piani gratuiti. **Nessun addebito, mai.**
-- Sviluppo su Windows; test quotidiano su emulatore Android.
+- Sviluppo su Windows; test quotidiano in Chrome (grafica e navigazione) e sull'iPhone (microfono, fotocamera, ML Kit, voce). Emulatore Android rimandato: da valutare nella tappa 2 se le prove sull'iPhone sono troppo lente.
 - Dispositivo finale: iPhone 13 Pro (senza Apple Intelligence).
 - Distribuzione privata, senza App Store.
 - Lingua dell'interfaccia: italiano.
@@ -121,7 +121,7 @@ Se i progetti di esempio usano una struttura diversa, **seguire gli esempi** e s
 - Controllare i termini sui dati di ogni servizio.
 
 ## 9. Installazione su iPhone
-1. GitHub Actions (runner macOS): `flutter build ios --release --no-codesign`, poi creare il file `.ipa`.
+1. GitHub Actions (runner macOS, `.github/workflows/ios.yml`): `flutter build ios --release --no-codesign`, poi creare il file `.ipa`. Il repository è pubblico, quindi anche il file `.ipa` è scaricabile da altri: non inserire mai segreti nell'app.
 2. Installare da Windows con Sideloadly e un Apple ID gratuito.
 3. Attivare la Modalità sviluppatore sull'iPhone.
 4. L'app scade dopo 7 giorni: reinstallarla. Verificare che i dati locali restino.
@@ -130,7 +130,7 @@ Non salvare mai password o Apple ID nel repository.
 
 ## 10. Tappe
 Ogni tappa si chiude solo quando funziona ed è provata.
-- [ ] **0. Preparazione:** installare Git, Node.js, Flutter e l'emulatore Android; creare il repository GitHub, gli account (Render, Atlas, servizi) e le chiavi; app vuota con richiesta del microfono **installata sull'iPhone** (subito, per scoprire i problemi presto).
+- [ ] **0. Preparazione:** installare Git, Node.js e Flutter; creare il repository GitHub, gli account (Render, Atlas, servizi) e le chiavi; app vuota con richiesta del microfono **installata sull'iPhone** (subito, per scoprire i problemi presto).
 - [ ] **1. Base:** backend con autenticazione e contatore dei consumi su Atlas (con test), primo deploy su Render; tema e navigazione dell'app.
 - [ ] **2. Trascrizione:** F1, F2, salvataggio locale.
 - [ ] **3. Analisi:** F3, F4, F5 (testi lunghi divisi in blocchi).
