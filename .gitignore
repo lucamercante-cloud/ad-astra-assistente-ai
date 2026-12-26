@@ -1,0 +1,10 @@
+# progetti di esempio: solo in locale, hanno un loro repository
+/Progetti di esempio per il backend/
+
+# segreti
+.env
+.env.*
+!.env.example
+
+# impostazioni personali di Claude Code
+.claude/settings.local.json
