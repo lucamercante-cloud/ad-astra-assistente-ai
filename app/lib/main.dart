@@ -1,30 +1,32 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'features/transcription/data/microphone_service.dart';
-import 'features/transcription/presentation/microphone_page.dart';
+import 'core/router.dart';
+import 'core/theme.dart';
 
 // Punto di partenza dell'app, come index.ts nel backend.
 void main() {
-  runApp(AdAstraApp(microphone: MicrophoneService()));
+  runApp(
+    // ProviderScope contiene tutti i provider di Riverpod. I nuovi tentativi
+    // automatici sono disattivati: con un token errato sarebbero inutili.
+    ProviderScope(retry: (_, _) => null, child: const AdAstraApp()),
+  );
 }
 
-class AdAstraApp extends StatelessWidget {
-  const AdAstraApp({super.key, required this.microphone});
-
-  final MicrophoneService microphone;
+class AdAstraApp extends ConsumerWidget {
+  const AdAstraApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
+  Widget build(BuildContext context, WidgetRef ref) {
+    return MaterialApp.router(
       title: 'Ad Astra',
       debugShowCheckedModeBanner: false,
-      // Colori provvisori: lo stile grafico è ancora da decidere.
-      theme: ThemeData(colorSchemeSeed: Colors.indigo),
-      darkTheme: ThemeData(
-        colorSchemeSeed: Colors.indigo,
-        brightness: Brightness.dark,
-      ),
-      home: MicrophonePage(microphone: microphone),
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      locale: const Locale('it'),
+      supportedLocales: const [Locale('it')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      routerConfig: ref.watch(routerProvider),
     );
   }
 }

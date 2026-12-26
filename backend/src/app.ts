@@ -1,5 +1,6 @@
 import express from 'express';
 import morgan from 'morgan';
+import cors from 'cors';
 import bodyParser from 'body-parser';
 import apiRouter from './api/routes';
 import { errorHandlers } from './errors';
@@ -9,6 +10,11 @@ import { isAuthenticated } from './utils/auth/authenticated.middleware';
 const app = express();
 
 app.use(morgan('tiny'));
+
+// serve solo per provare l'app in Chrome sul computer: l'app iPhone non usa CORS
+if (process.env.NODE_ENV === 'development') {
+    app.use(cors({ origin: /^http:\/\/localhost(:\d+)?$/ }));
+}
 
 // unica rotta senza token: serve all'app per sapere se il server è attivo
 app.get('/health', (req, res) => {

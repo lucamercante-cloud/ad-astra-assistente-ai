@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/microphone_service.dart';
@@ -8,17 +9,15 @@ enum MicrophoneStatus { unknown, requesting, granted, denied, error }
 ///
 /// È uno StatefulWidget perché deve ricordare un dato che cambia (lo stato del
 /// permesso). Il widget è immutabile: il dato vive nella classe State qui sotto.
-class MicrophonePage extends StatefulWidget {
-  const MicrophonePage({super.key, required this.microphone});
-
-  final MicrophoneService microphone;
+class MicrophonePage extends ConsumerStatefulWidget {
+  const MicrophonePage({super.key});
 
   @override
-  State<MicrophonePage> createState() => _MicrophonePageState();
+  ConsumerState<MicrophonePage> createState() => _MicrophonePageState();
 }
 
 // Il trattino basso iniziale rende la classe privata a questo file.
-class _MicrophonePageState extends State<MicrophonePage> {
+class _MicrophonePageState extends ConsumerState<MicrophonePage> {
   MicrophoneStatus _status = MicrophoneStatus.unknown;
 
   Future<void> _requestPermission() async {
@@ -27,7 +26,9 @@ class _MicrophonePageState extends State<MicrophonePage> {
 
     MicrophoneStatus result;
     try {
-      final granted = await widget.microphone.requestPermission();
+      final granted = await ref
+          .read(microphoneServiceProvider)
+          .requestPermission();
       result = granted ? MicrophoneStatus.granted : MicrophoneStatus.denied;
     } catch (err) {
       debugPrint('Microphone error: $err');
@@ -63,7 +64,7 @@ class _MicrophonePageState extends State<MicrophonePage> {
     };
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Ad Astra')),
+      appBar: AppBar(title: const Text('Registra')),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),

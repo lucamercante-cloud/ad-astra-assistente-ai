@@ -1,4 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:record/record.dart';
+
+final microphoneServiceProvider = Provider((ref) => MicrophoneService());
 
 /// Unico punto dell'app che usa il microfono, come un provider del backend.
 class MicrophoneService {

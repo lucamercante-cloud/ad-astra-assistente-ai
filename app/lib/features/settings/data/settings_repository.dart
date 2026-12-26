@@ -1,0 +1,33 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../domain/app_settings.dart';
+
+final settingsRepositoryProvider = Provider((ref) => SettingsRepository());
+
+/// Salva le impostazioni nel portachiavi dell'iPhone, che è cifrato.
+class SettingsRepository {
+  static const _serverUrlKey = 'server_url';
+  static const _tokenKey = 'app_token';
+
+  static const _storage = FlutterSecureStorage(
+    // Il token resta su questo iPhone: non finisce nei backup su altri telefoni.
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+  );
+
+  Future<AppSettings> load() async {
+    return AppSettings(
+      serverUrl:
+          await _storage.read(key: _serverUrlKey) ??
+          AppSettings.defaultServerUrl,
+      token: await _storage.read(key: _tokenKey) ?? '',
+    );
+  }
+
+  Future<void> save(AppSettings settings) async {
+    await _storage.write(key: _serverUrlKey, value: settings.serverUrl);
+    await _storage.write(key: _tokenKey, value: settings.token);
+  }
+}
