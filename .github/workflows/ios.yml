@@ -21,8 +21,10 @@ env:
 
 jobs:
   build:
-    runs-on: macos-latest
-    timeout-minutes: 40
+    # Mac Intel: quelli Arm (macos-latest) hanno code molto lunghe.
+    # Non usare le varianti -large e -xlarge: sono a pagamento.
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: app
