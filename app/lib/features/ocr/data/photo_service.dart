@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -10,6 +11,15 @@ final photoServiceProvider = Provider((ref) => PhotoService());
 
 class PhotoService {
   final _picker = ImagePicker();
+
+  /// JPEG più piccolo e senza dati nascosti, come il luogo dello scatto.
+  Future<Uint8List> prepare(String path) => _thenDelete(
+    path,
+    () async => (await nativeChannel.invokeMethod<Uint8List>('preparePhoto', {
+      'path': path,
+      'maxSize': 1600,
+    }))!,
+  );
 
   /// Percorso di una copia temporanea, null se l'utente annulla.
   Future<String?> pick({required bool fromCamera}) async {
@@ -25,23 +35,27 @@ class PhotoService {
     return photo?.path;
   }
 
-  /// Il riconoscimento avviene sul telefono; la copia viene poi eliminata.
-  Future<String> readText(String path) async {
+  /// Il riconoscimento avviene sul telefono.
+  Future<String> readText(String path) => _thenDelete(path, () async {
+    final lines = await nativeChannel.invokeListMethod<Map<Object?, Object?>>(
+      'recognizeText',
+      {'path': path},
+    );
+    return joinLines([
+      for (final line in lines ?? const <Map<Object?, Object?>>[])
+        TextLine(
+          text: line['text']! as String,
+          left: line['left']! as double,
+          right: line['right']! as double,
+          top: line['top']! as double,
+          bottom: line['bottom']! as double,
+        ),
+    ]);
+  });
+
+  Future<T> _thenDelete<T>(String path, Future<T> Function() action) async {
     try {
-      final lines = await nativeChannel.invokeListMethod<Map<Object?, Object?>>(
-        'recognizeText',
-        {'path': path},
-      );
-      return joinLines([
-        for (final line in lines ?? const <Map<Object?, Object?>>[])
-          TextLine(
-            text: line['text']! as String,
-            left: line['left']! as double,
-            right: line['right']! as double,
-            top: line['top']! as double,
-            bottom: line['bottom']! as double,
-          ),
-      ]);
+      return await action();
     } finally {
       try {
         await File(path).delete();

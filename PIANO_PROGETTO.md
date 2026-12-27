@@ -23,7 +23,7 @@ App mobile a uso personale che trascrive conversazioni, le elabora con l'AI e ri
 | F9 | Lettura ad alta voce | Voci di iOS (`AVSpeechSynthesizer`) | Sul telefono |
 | F10 | Testo da foto | Apple Vision | Sul telefono |
 | F12 | Riconoscimento piante | Pl@ntNet API | Online |
-| F13 | Riconoscimento monumenti | Google Cloud Vision (Landmark Detection) | Online |
+| F13 | Riconoscimento monumenti | Posizione + Wikipedia + Groq (Google Vision scartato il 27/12/2026: richiede la fatturazione) | Online |
 
 Fuori ambito per ora: domande sulle registrazioni, flashcard e quiz, codici a barre.
 
@@ -151,7 +151,7 @@ Ogni tappa si chiude solo quando funziona ed è provata.
 - [x] **1. Base:** backend con autenticazione e contatore dei consumi su Atlas (con test), primo deploy su Render; tema e navigazione dell'app.
 - [x] **2. Trascrizione:** F1, F2, salvataggio locale.
 - [x] **3. Analisi:** F3, F4, F5, calendario (testi lunghi divisi in blocchi).
-- [ ] **4. Sul telefono:** F7, F9, F10.
+- [x] **4. Sul telefono:** F7, F9, F10.
 - [ ] **5. Foto:** F12, F13.
 - [ ] **6. Rifinitura:** schermata Consumi, errori, mancanza di rete, grafica.
 

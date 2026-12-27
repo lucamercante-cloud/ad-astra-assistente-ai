@@ -150,6 +150,47 @@ void main() {
       expect(find.text('inglese'), findsOneWidget);
     });
 
+    testWidgets('riconosce una pianta, anche riprovando', (tester) async {
+      http.Response? answer;
+      final paths = <String>[];
+      await tester.pumpApp(
+        backend: (request) async {
+          if (request.url.path != '/api/plants') return fakeBackend(request);
+          expect(request.headers['Content-Type'], 'image/jpeg');
+          paths.add(request.url.toString());
+          return answer ?? (throw http.ClientException('offline'));
+        },
+      );
+      await openTab(tester, 'Foto');
+      await tester.tap(find.text('Pianta'));
+      await settle(tester, find.text('Foglia'));
+      await tester.tap(find.text('Foglia'));
+      await settle(tester);
+
+      await tester.tap(find.text('Scatta una foto'));
+      await settle(tester, find.text('Riprova con la stessa foto'));
+      expect(find.textContaining('Server non raggiungibile.'), findsOneWidget);
+
+      answer = jsonResponse(<Object>[]);
+      await tester.tap(find.text('Riprova con la stessa foto'));
+      await settle(tester, find.textContaining('Nessuna pianta'));
+      expect(find.text('Riprova con la stessa foto'), findsNothing);
+
+      answer = jsonResponse(plantsJson);
+      await tester.tap(find.text('Scatta una foto'));
+      await settle(tester, find.text('Farnia'));
+      expect(paths.last, '$testServer/api/plants?organ=leaf');
+      expect(find.text('87%'), findsOneWidget);
+      expect(find.text('Quercus petraea'), findsOneWidget);
+      expect(find.textContaining('si può mangiare'), findsOneWidget);
+
+      await tester.tap(find.text('Salva in Archivio'));
+      await settle(tester, find.textContaining('Farnia (87%)'));
+      await tester.tap(find.byType(BackButton));
+      await settle(tester, find.widgetWithText(FilterChip, 'Piante'));
+      expect(find.text('Farnia'), findsOneWidget);
+    });
+
     testWidgets('registrare ferma la lettura', (tester) async {
       final speech = FakeSpeech();
       final photos = FakePhotos()..text = 'Testo.';

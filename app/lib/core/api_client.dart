@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -49,6 +50,14 @@ class ApiClient {
       _uri('/api$path'),
       headers: {...headers, 'Content-Type': 'application/json'},
       body: jsonEncode(body),
+    ),
+  );
+
+  Future<dynamic> postPhoto(String path, Uint8List photo) => _send(
+    (headers) => _http.post(
+      _uri('/api$path'),
+      headers: {...headers, 'Content-Type': 'image/jpeg'},
+      body: photo,
     ),
   );
 

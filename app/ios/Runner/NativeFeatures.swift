@@ -1,5 +1,6 @@
 import AVFoundation
 import Flutter
+import ImageIO
 import NaturalLanguage
 import Translation
 import UIKit
@@ -33,6 +34,11 @@ final class NativeFeatures: NSObject, AVSpeechSynthesizerDelegate {
     switch call.method {
     case "recognizeText":
       recognizeText(path: arguments["path"] as? String ?? "", result: result)
+    case "preparePhoto":
+      preparePhoto(
+        path: arguments["path"] as? String ?? "",
+        maxSize: arguments["maxSize"] as? Int ?? 1600,
+        result: result)
     case "speak":
       speak(
         texts: arguments["texts"] as? [String] ?? [],
@@ -56,6 +62,31 @@ final class NativeFeatures: NSObject, AVSpeechSynthesizerDelegate {
       runTranslation(call.method, arguments, result: result)
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+
+  // MARK: - Foto da inviare
+
+  /// Rimpicciolisce, raddrizza e ricrea la foto: il nuovo JPEG non contiene i
+  /// dati dell'originale, come il luogo e il modello del telefono.
+  private func preparePhoto(path: String, maxSize: Int, result: @escaping FlutterResult) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let options: [CFString: Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: maxSize,
+      ]
+      let url = URL(fileURLWithPath: path) as CFURL
+      let data = CGImageSourceCreateWithURL(url, nil)
+        .flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary) }
+        .flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.85) }
+      DispatchQueue.main.async {
+        if let data = data {
+          result(FlutterStandardTypedData(bytes: data))
+        } else {
+          result(FlutterError(code: "photo", message: nil, details: nil))
+        }
+      }
     }
   }
 

@@ -22,6 +22,7 @@ class TranscriptSummary {
     required this.duration,
     this.category,
     this.isPhoto = false,
+    this.isAnalyzed = false,
   });
 
   final int id;
@@ -32,8 +33,9 @@ class TranscriptSummary {
   final Duration duration;
   final String? category;
 
-  /// Testo letto da una foto invece che da una registrazione.
+  /// Nasce da una foto invece che da una registrazione.
   final bool isPhoto;
+  final bool isAnalyzed;
 }
 
 class Transcript {

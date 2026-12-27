@@ -95,6 +95,8 @@ class TranscriptPage extends ConsumerWidget {
     // DefaultTabController collega le linguette (TabBar) alle pagine (TabBarView).
     return DefaultTabController(
       length: 2,
+      // Una foto non analizzata ha solo il testo: si parte da lì.
+      initialIndex: summary.isPhoto && !summary.isAnalyzed ? 1 : 0,
       child: Scaffold(
         appBar: AppBar(
           bottom: const TabBar(

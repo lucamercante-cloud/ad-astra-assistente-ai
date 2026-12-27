@@ -163,6 +163,9 @@ class FakePhotos implements PhotoService {
   String text = '';
 
   @override
+  Future<Uint8List> prepare(String path) async => Uint8List(3);
+
+  @override
   Future<String?> pick({required bool fromCamera}) async => path;
 
   @override
@@ -279,6 +282,21 @@ Future<http.Response> fakeBackend(http.Request request) async {
   if (request.url.path == '/api/analysis') return jsonResponse(analysisJson);
   return jsonResponse(usageJson);
 }
+
+final plantsJson = [
+  {
+    'scientificName': 'Quercus robur',
+    'commonNames': ['Farnia', 'Quercia comune'],
+    'family': 'Fagaceae',
+    'score': 0.874,
+  },
+  {
+    'scientificName': 'Quercus petraea',
+    'commonNames': <String>[],
+    'family': 'Fagaceae',
+    'score': 0.05,
+  },
+];
 
 final usageJson = [
   {
