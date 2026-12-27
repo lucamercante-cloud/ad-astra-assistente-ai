@@ -229,7 +229,9 @@ extension PumpApp on WidgetTester {
     view.physicalSize = const Size(1170, 2532);
     addTearDown(view.reset);
     final db = database ?? memoryDatabase();
-    addTearDown(db.close);
+    // Senza aspettare: se un test fallisce la chiusura può non finire mai, e
+    // bloccherebbe tutti i test successivi.
+    addTearDown(() => unawaited(db.close()));
     await pumpWidget(
       ProviderScope(
         retry: (_, _) => null,

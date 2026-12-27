@@ -27,20 +27,33 @@ void main() {
     // Nei test di interfaccia il tempo è simulato: la chiusura dell'audio e il
     // database hanno bisogno anche di un po' di tempo reale.
     // Niente pumpAndSettle: con una barra di avanzamento non finirebbe mai.
-    Future<void> settle(WidgetTester tester) async {
-      for (var i = 0; i < 10; i++) {
+    // Con [until] aspetta che compaia, quanto serve: su GitHub il computer è
+    // più lento.
+    Future<void> settle(WidgetTester tester, [Finder? until]) async {
+      for (var i = 1; i <= 300; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
         );
         await tester.pump(const Duration(milliseconds: 200));
+        final ready = until == null ? i >= 10 : until.evaluate().isNotEmpty;
+        // almeno un secondo simulato, per finire le animazioni
+        if (i >= 5 && ready) return;
       }
     }
 
-    Future<void> startRecording(WidgetTester tester) async {
+    Future<void> startRecording(
+      WidgetTester tester, {
+      bool allowed = true,
+    }) async {
       await tester.tap(find.text('Inizia a registrare'));
-      await settle(tester);
+      await settle(tester, find.text('Sì, registra'));
       await tester.tap(find.text('Sì, registra'));
-      await settle(tester);
+      await settle(
+        tester,
+        allowed
+            ? find.text('Registrazione in corso')
+            : find.textContaining('Permesso negato'),
+      );
     }
 
     testWidgets('dal consenso all\'archivio', (tester) async {
@@ -50,7 +63,7 @@ void main() {
 
       // senza consenso non parte nulla
       await tester.tap(find.text('Inizia a registrare'));
-      await settle(tester);
+      await settle(tester, find.text('Sì, registra'));
       await tester.tap(find.text('Annulla'));
       await settle(tester);
       expect(client.connections, isEmpty);
@@ -61,17 +74,17 @@ void main() {
 
       microphone.speak(65);
       client.last.emit(const PartialText('buongior'));
-      await settle(tester);
+      await settle(tester, find.text('buongior'));
       expect(find.text('01:05'), findsOneWidget);
       expect(find.text('buongior'), findsOneWidget);
 
       client.last.emit(hello);
-      await settle(tester);
+      await settle(tester, find.text('Persona 2 · 00:02'));
       expect(find.text('buongior'), findsNothing);
       expect(find.text('Persona 2 · 00:02'), findsOneWidget);
 
       await tester.tap(find.text('Ferma e salva'));
-      await settle(tester);
+      await settle(tester, find.text('Analizza'));
       expect(microphone.isOn, isFalse);
       expect(client.last.stopRequested, isTrue);
       expect(client.last.closed, isTrue);
@@ -79,18 +92,18 @@ void main() {
       // si apre il dettaglio: rinomina una persona
       expect(find.text('Analizza'), findsOneWidget); // troppo breve: non parte
       await tester.tap(find.text('Testo'));
-      await settle(tester);
+      await settle(tester, find.text('Persona 1 · 00:00'));
       await tester.tap(find.text('Persona 1 · 00:00'));
-      await settle(tester);
+      await settle(tester, find.byType(TextField));
       await tester.enterText(find.byType(TextField), 'Anna');
       await tester.tap(find.text('Salva'));
-      await settle(tester);
+      await settle(tester, find.text('Anna · 00:00'));
       expect(find.text('Anna · 00:00'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Elimina'));
-      await settle(tester);
+      await settle(tester, find.text('Elimina'));
       await tester.tap(find.text('Elimina'));
-      await settle(tester);
+      await settle(tester, find.text('Nessuna trascrizione salvata.'));
       expect(find.text('Nessuna trascrizione salvata.'), findsOneWidget);
     });
 
@@ -106,14 +119,17 @@ void main() {
       );
       await settle(tester);
       await tester.tap(find.text('Ferma e salva'));
-      await settle(tester);
+      await settle(tester, find.text('Consegna del sito'));
 
       expect(find.text('Consegna del sito'), findsOneWidget);
       expect(find.text('Anna · mer 6 gennaio'), findsOneWidget);
       expect(find.text('mar 5 gennaio alle 15:30'), findsOneWidget);
 
       await tester.tap(find.byType(Checkbox));
-      await settle(tester);
+      await settle(
+        tester,
+        find.byWidgetPredicate((item) => item is Checkbox && item.value!),
+      );
       expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
 
       // annullato in iOS: resta da aggiungere
@@ -123,13 +139,13 @@ void main() {
       expect(add, findsNWidgets(2));
       calendar.confirm = true;
       await tester.tap(add.first);
-      await settle(tester);
+      await settle(tester, find.byTooltip('Già nel calendario'));
       expect(calendar.added.single.text, 'Finire le icone');
       expect(find.byTooltip('Già nel calendario'), findsOneWidget);
 
       await openTab(tester, 'Archivio');
       await tester.tap(find.byType(BackButton));
-      await settle(tester);
+      await settle(tester, find.widgetWithText(FilterChip, 'Lavoro'));
       expect(find.widgetWithText(FilterChip, 'Lavoro'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilterChip, 'Lavoro'));
       await settle(tester);
@@ -142,7 +158,7 @@ void main() {
         microphone: FakeMicrophone(granted: false),
         client: client,
       );
-      await startRecording(tester);
+      await startRecording(tester, allowed: false);
       expect(find.textContaining('Permesso negato'), findsOneWidget);
       expect(client.connections, isEmpty);
     });
@@ -154,22 +170,23 @@ void main() {
       await startRecording(tester);
       client.last.emit(hello);
       client.last.emit(const TranscriptionEnd('limit'));
-      await settle(tester);
+      await settle(tester, find.text('Continua con Groq'));
 
       expect(find.textContaining('Limite gratuito raggiunto'), findsOneWidget);
       expect(microphone.isOn, isFalse);
 
       // propone Groq, senza cambiare la scelta salvata
       await tester.tap(find.text('Continua con Groq'));
-      await settle(tester);
+      await settle(tester, find.textContaining('inviato a Groq'));
       expect(find.textContaining('inviato a Groq'), findsOneWidget);
       await tester.tap(find.text('Sì, registra'));
-      await settle(tester);
+      await settle(tester, find.textContaining('ogni 80 secondi'));
       expect(client.requested.last, TranscriptionService.groq);
       expect(find.textContaining('ogni 80 secondi'), findsOneWidget);
       await tester.tap(find.text('Ferma e salva'));
-      await settle(tester);
+      await settle(tester, find.text('Inizia a registrare'));
       await openTab(tester, 'Archivio');
+      await settle(tester, find.textContaining('Registrazione del'));
       expect(find.textContaining('Registrazione del'), findsOneWidget);
     });
 
@@ -184,16 +201,17 @@ void main() {
       await startRecording(tester);
       expect(client.requested, [TranscriptionService.groq]);
       await tester.tap(find.text('Ferma e salva'));
-      await settle(tester);
+      await settle(tester, find.text('Inizia a registrare'));
     });
 
     testWidgets('senza voce non salva nulla', (tester) async {
       await tester.pumpApp();
       await startRecording(tester);
       await tester.tap(find.text('Ferma e salva'));
-      await settle(tester);
+      await settle(tester, find.text('Inizia a registrare'));
       expect(find.textContaining('Nessuna voce'), findsOneWidget);
       await openTab(tester, 'Archivio');
+      await settle(tester, find.text('Nessuna trascrizione salvata.'));
       expect(find.text('Nessuna trascrizione salvata.'), findsOneWidget);
     });
   });

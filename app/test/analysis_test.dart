@@ -146,7 +146,10 @@ void main() {
             : analysisJson,
       );
       await open().read(analysisProvider.notifier).resumeUnfinished();
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      // l'analisi prosegue da sola: si aspetta il risultato
+      for (var i = 0; i < 500 && await resultOf(id) == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
 
       expect(requests.map((request) => request.url.path), [
         '/api/analysis',

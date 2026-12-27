@@ -34,7 +34,7 @@ void main() {
   RecordingState state() => container.read(recordingProvider);
   RecordingController controller() =>
       container.read(recordingProvider.notifier);
-  Future<void> settle([int ms = 50]) =>
+  Future<void> settle([int ms = 150]) =>
       Future<void>.delayed(Duration(milliseconds: ms));
 
   FinalText said(int speaker, String text, double start, {double end = 0}) =>
