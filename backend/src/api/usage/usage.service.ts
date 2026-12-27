@@ -49,8 +49,25 @@ export class UsagesService {
         });
 
         if (!updated) {
-            throw new UsageLimitError(service);
+            throw new UsageLimitError(service, await this.getRetryAfter(service, amounts, now));
         }
+    }
+
+    // secondi fino al rinnovo di tutti i limiti che bloccano la richiesta
+    private async getRetryAfter(service: UsageService, amounts: UsageAmounts, now: Date): Promise<number | undefined> {
+        const usage = await this.query(() => UsageModel.findById(service).exec());
+        const renewals = usageLimits[service]
+            .filter(limit => {
+                const used = this.getUsed(limit, usage?.counters?.[this.getCounterKey(limit)], now);
+                return used + amounts[limit.unit]! > limit.threshold;
+            })
+            .map(limit => getRenewalDate(limit.period, now, limit.timeZone));
+
+        if (renewals.includes(null)) {
+            return undefined;
+        }
+        const seconds = renewals.map(date => Math.ceil((date!.getTime() - now.getTime()) / 1000));
+        return Math.max(1, ...seconds);
     }
 
     async list(now = new Date()): Promise<UsageStatus[]> {

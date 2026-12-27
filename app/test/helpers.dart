@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' show Size;
 
 import 'package:ad_astra/core/api_client.dart';
 import 'package:ad_astra/core/api_exception.dart';
 import 'package:ad_astra/core/database.dart';
+import 'package:ad_astra/features/insights/data/calendar_service.dart';
+import 'package:ad_astra/features/insights/domain/analysis.dart';
+import 'package:ad_astra/features/insights/presentation/analysis_controller.dart';
 import 'package:ad_astra/features/settings/data/settings_repository.dart';
 import 'package:ad_astra/features/settings/domain/app_settings.dart';
 import 'package:ad_astra/features/transcription/data/microphone_service.dart';
@@ -122,6 +126,36 @@ class FakeConnection implements TranscriptionConnection {
   void close() => closed = true;
 }
 
+class FakeCalendar implements CalendarService {
+  bool confirm = true;
+  final added = <AnalysisItem>[];
+
+  @override
+  Future<bool> add(AnalysisItem item) async {
+    if (confirm) added.add(item);
+    return confirm;
+  }
+}
+
+final analysisJson = {
+  'title': 'Consegna del sito',
+  'category': 'Lavoro',
+  'summary': 'Si parla della consegna.',
+  'keyPoints': ['Mancano le icone'],
+  'tasks': [
+    {
+      'text': 'Finire le icone',
+      'assignee': 'Anna',
+      'date': '2027-01-06',
+      'time': null,
+    },
+  ],
+  'events': [
+    {'text': 'Chiamata', 'date': '2027-01-05', 'time': '15:30'},
+  ],
+  'decisions': ['Fornitore italiano'],
+};
+
 AppDatabase memoryDatabase() => AppDatabase(
   DatabaseConnection(
     NativeDatabase.memory(),
@@ -142,6 +176,7 @@ Future<http.Response> fakeBackend(http.Request request) async {
   if (request.headers['Authorization'] != 'Bearer segreto') {
     return jsonResponse({'error': 'Unauthorized'}, 401);
   }
+  if (request.url.path == '/api/analysis') return jsonResponse(analysisJson);
   return jsonResponse(usageJson);
 }
 
@@ -185,9 +220,14 @@ extension PumpApp on WidgetTester {
     MockClientHandler backend = fakeBackend,
     FakeMicrophone? microphone,
     FakeClient? client,
+    FakeCalendar? calendar,
     AppDatabase? database,
     bool settle = true,
   }) async {
+    // Dimensioni dell'iPhone 13 Pro: il test fallisce se qualcosa non ci sta.
+    view.devicePixelRatio = 3;
+    view.physicalSize = const Size(1170, 2532);
+    addTearDown(view.reset);
     final db = database ?? memoryDatabase();
     addTearDown(db.close);
     await pumpWidget(
@@ -203,6 +243,8 @@ extension PumpApp on WidgetTester {
           ),
           transcriptionClientProvider.overrideWithValue(client ?? FakeClient()),
           databaseProvider.overrideWithValue(db),
+          calendarServiceProvider.overrideWithValue(calendar ?? FakeCalendar()),
+          analysisPauseProvider.overrideWithValue(Duration.zero),
         ],
         child: const AdAstraApp(),
       ),

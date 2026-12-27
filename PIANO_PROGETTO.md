@@ -42,12 +42,18 @@ Regole:
 Decisioni della tappa 2 (verificate il 26/12/2026):
 - Deepgram Nova-3, italiano, con `punctuate` e non `smart_format` (che trasforma "Secondo me" in "2º me") e con `mip_opt_out`.
 - Si salva **solo il testo**, mai l'audio. Il testo si salva man mano che arriva.
-- L'app invia PCM 16 bit, mono, 16 kHz. Deepgram accetta in diretta anche AAC (ADTS), provato: da usare per ridurre il traffico; serve contare il tempo e non i byte.
+- L'app invia PCM 16 bit, mono, 16 kHz. Niente compressione (deciso il 27/12/2026): bastano circa 35 ore al mese entro il limite di Render, e il codice resta semplice.
 - L'app conserva in memoria l'audio non ancora elaborato e lo rimanda se cade la rete (fino a 90 secondi senza rete); dopo la riconnessione le persone ricevono numeri nuovi.
 - Distinzione di chi parla: in diretta non è precisa. Rielaborare la registrazione intera funziona meglio, ma richiede di conservare l'audio: **scartato** il 27/12/2026 perché troppo pesante.
 - Groq Whisper (`whisper-large-v3-turbo`): parti da 75-80 secondi, tagliate nel punto più silenzioso; il silenzio non si invia, perché Whisper inventa frasi. Circa 25 minuti all'ora e 105 al giorno.
 - Automatico passa a Groq anche se Deepgram rifiuta la connessione, ma solo all'avvio.
 - Registrazione e archivio funzionano solo sull'iPhone, non in Chrome.
+
+Decisioni della tappa 3 (27/12/2026):
+- L'analisi parte da sola a fine registrazione, se il testo è abbastanza lungo, oppure con il pulsante **Analizza**. Il backend non salva né registra nei log il testo; i risultati restano sul telefono.
+- Un'unica richiesta produce titolo, categoria, riassunto, cose da fare, appuntamenti e decisioni. Oltre 12.000 caratteri il testo si divide in parti, una al minuto; se l'app si chiude riprende dalla parte mancante.
+- Il titolo scritto dall'utente ha la precedenza su quello automatico.
+- **Calendario:** `add_2_calendar` apre il nuovo evento di iOS già compilato; l'utente sceglie il calendario (anche Google, se l'account è sull'iPhone) e conferma. Nessun collegamento diretto a Google, nessun permesso di lettura. Le modifiche fatte poi nel calendario non tornano nell'app.
 
 ## 4. Stack
 - **App:** Flutter, Dart, Riverpod (stato), go_router (navigazione), Drift (database locale).
@@ -113,7 +119,7 @@ Se i progetti di esempio usano una struttura diversa, **seguire gli esempi** e s
 | Servizio | Quota gratuita (da verificare sul sito) | Blocco a |
 |----------|------------------------------------------|----------|
 | Deepgram | 200 $ di credito iniziale, non si rinnova e non scade; **non inserire mai una carta** | 90% |
-| Groq (testi) | limiti giornalieri e al minuto, secondo il modello | 90% |
+| Groq (testi, `gpt-oss-120b`) | 100 richieste al giorno e 8.000 token al minuto (verificati il 27/12/2026); 200.000 token al giorno (dalla documentazione) | 90% |
 | Groq Whisper (audio) | verificati il 27/12/2026: 100 richieste al giorno e 1.800 secondi di audio all'ora; dalla documentazione: 7.200 secondi al giorno, minimo 10 secondi conteggiati per richiesta | 90% |
 | Pl@ntNet | 500 identificazioni al giorno | 450 |
 | Google Vision | 1.000 usi al mese | 900 |
@@ -143,7 +149,7 @@ Non salvare mai password o Apple ID nel repository.
 Ogni tappa si chiude solo quando funziona ed è provata.
 - [ ] **0. Preparazione:** installare Git, Node.js e Flutter; creare il repository GitHub, gli account (Render, Atlas, servizi) e le chiavi; app vuota con richiesta del microfono **installata sull'iPhone** (subito, per scoprire i problemi presto).
 - [x] **1. Base:** backend con autenticazione e contatore dei consumi su Atlas (con test), primo deploy su Render; tema e navigazione dell'app.
-- [ ] **2. Trascrizione:** F1, F2, salvataggio locale.
+- [x] **2. Trascrizione:** F1, F2, salvataggio locale.
 - [ ] **3. Analisi:** F3, F4, F5 (testi lunghi divisi in blocchi).
 - [ ] **4. Sul telefono:** F7, F9, F10.
 - [ ] **5. Foto:** F12, F13.
@@ -151,7 +157,6 @@ Ogni tappa si chiude solo quando funziona ed è provata.
 
 ## 11. Decisioni aperte
 - Nome dell'app, colori e stile grafico.
-- Modello Groq da usare.
 
 ## 12. Indicazioni per Claude Code
 - Il `CLAUDE.md` va nella cartella principale del progetto, accanto a `app/` e `backend/`.

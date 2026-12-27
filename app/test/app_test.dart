@@ -26,12 +26,13 @@ void main() {
 
     // Nei test di interfaccia il tempo è simulato: la chiusura dell'audio e il
     // database hanno bisogno anche di un po' di tempo reale.
+    // Niente pumpAndSettle: con una barra di avanzamento non finirebbe mai.
     Future<void> settle(WidgetTester tester) async {
-      for (var i = 0; i < 5; i++) {
+      for (var i = 0; i < 10; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
         );
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 200));
       }
     }
 
@@ -76,6 +77,9 @@ void main() {
       expect(client.last.closed, isTrue);
 
       // si apre il dettaglio: rinomina una persona
+      expect(find.text('Analizza'), findsOneWidget); // troppo breve: non parte
+      await tester.tap(find.text('Testo'));
+      await settle(tester);
       await tester.tap(find.text('Persona 1 · 00:00'));
       await settle(tester);
       await tester.enterText(find.byType(TextField), 'Anna');
@@ -88,6 +92,48 @@ void main() {
       await tester.tap(find.text('Elimina'));
       await settle(tester);
       expect(find.text('Nessuna trascrizione salvata.'), findsOneWidget);
+    });
+
+    testWidgets('analisi automatica, calendario e filtro', (tester) async {
+      final client = FakeClient();
+      final calendar = FakeCalendar()..confirm = false;
+      await tester.pumpApp(client: client, calendar: calendar);
+      await startRecording(tester);
+      client.last.emit(
+        FinalText([
+          TranscriptSegment(speaker: 0, text: 'Parole ' * 20, start: 0),
+        ], end: 9),
+      );
+      await settle(tester);
+      await tester.tap(find.text('Ferma e salva'));
+      await settle(tester);
+
+      expect(find.text('Consegna del sito'), findsOneWidget);
+      expect(find.text('Anna · mer 6 gennaio'), findsOneWidget);
+      expect(find.text('mar 5 gennaio alle 15:30'), findsOneWidget);
+
+      await tester.tap(find.byType(Checkbox));
+      await settle(tester);
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+
+      // annullato in iOS: resta da aggiungere
+      final add = find.byTooltip('Aggiungi al calendario');
+      await tester.tap(add.first);
+      await settle(tester);
+      expect(add, findsNWidgets(2));
+      calendar.confirm = true;
+      await tester.tap(add.first);
+      await settle(tester);
+      expect(calendar.added.single.text, 'Finire le icone');
+      expect(find.byTooltip('Già nel calendario'), findsOneWidget);
+
+      await openTab(tester, 'Archivio');
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+      expect(find.widgetWithText(FilterChip, 'Lavoro'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilterChip, 'Lavoro'));
+      await settle(tester);
+      expect(find.text('Consegna del sito'), findsOneWidget);
     });
 
     testWidgets('senza permesso spiega cosa fare', (tester) async {

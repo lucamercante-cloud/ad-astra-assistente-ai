@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api_exception.dart';
+import '../../insights/presentation/analysis_controller.dart';
 import '../../settings/presentation/settings_controller.dart';
 import '../../usage/data/usage_repository.dart';
 import '../data/microphone_service.dart';
@@ -433,6 +434,11 @@ class RecordingController extends Notifier<RecordingState> {
       suggestGroq: isLimit && _service != TranscriptionService.groq,
     );
     ref.invalidate(usageProvider);
+    if (savedId != null) {
+      unawaited(
+        ref.read(analysisProvider.notifier).startAutomatically(savedId),
+      );
+    }
   }
 
   Future<void> _stopMicrophone() async {

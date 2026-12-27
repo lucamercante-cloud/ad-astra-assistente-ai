@@ -70,7 +70,8 @@ class _StartView extends ConsumerWidget {
         content: Text(
           'Prima di registrare avvisa le persone presenti e chiedi il loro '
           'consenso. L\'audio viene inviato a $receiver per la trascrizione; '
-          'sul telefono si salva solo il testo.',
+          'il testo viene poi analizzato da Groq. Sul telefono si salva solo '
+          'il testo.',
         ),
         actions: [
           TextButton(

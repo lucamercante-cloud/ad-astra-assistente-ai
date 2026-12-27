@@ -16,6 +16,7 @@ const toLocal = (date: Date, timeZone: string): Date => {
 export const getPeriodKey = (period: UsagePeriod, now: Date, timeZone = 'UTC'): string => {
     const local = toLocal(now, timeZone).toISOString();
     switch (period) {
+        case 'minute': return local.slice(0, 16);
         case 'hour': return local.slice(0, 13);
         case 'day': return local.slice(0, 10);
         case 'month': return local.slice(0, 7);
@@ -29,13 +30,14 @@ export const getRenewalDate = (period: UsagePeriod, now: Date, timeZone = 'UTC')
     }
 
     const next = toLocal(now, timeZone);
-    next.setUTCMinutes(0, 0, 0);
-    if (period === 'hour') {
-        next.setUTCHours(next.getUTCHours() + 1);
+    if (period === 'minute') {
+        next.setUTCMinutes(next.getUTCMinutes() + 1, 0, 0);
+    } else if (period === 'hour') {
+        next.setUTCHours(next.getUTCHours() + 1, 0, 0, 0);
     } else if (period === 'day') {
-        next.setUTCHours(24);
+        next.setUTCHours(24, 0, 0, 0);
     } else {
-        next.setUTCHours(0);
+        next.setUTCHours(0, 0, 0, 0);
         next.setUTCMonth(next.getUTCMonth() + 1, 1);
     }
 

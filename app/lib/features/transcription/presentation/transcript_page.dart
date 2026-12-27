@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
+import '../../insights/presentation/analysis_view.dart';
 import '../data/transcript_repository.dart';
 import '../domain/transcript.dart';
 import 'recording_controller.dart';
@@ -89,43 +90,60 @@ class TranscriptPage extends ConsumerWidget {
     }
 
     final summary = transcript.summary;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(summary.title ?? 'Trascrizione'),
-        actions: [
-          IconButton(
-            tooltip: 'Cambia titolo',
-            onPressed: () => _rename(context, ref, transcript),
-            icon: const Icon(Icons.edit_outlined),
+    // DefaultTabController collega le linguette (TabBar) alle pagine (TabBarView).
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          bottom: const TabBar(
+            tabs: [
+              Tab(text: 'Analisi'),
+              Tab(text: 'Testo'),
+            ],
           ),
-          IconButton(
-            tooltip: 'Elimina',
-            // Quella in corso si può eliminare solo dopo averla fermata.
-            onPressed: isRecording ? null : () => _delete(context, ref),
-            icon: const Icon(Icons.delete_outline),
-          ),
-        ],
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              '${formatDateTime(summary.startedAt)} · '
-              '${formatDuration(summary.duration)}\n'
-              'Tocca il nome di una persona per cambiarlo.',
-              style: Theme.of(context).textTheme.bodySmall,
+          title: Text(summary.title ?? 'Trascrizione'),
+          actions: [
+            IconButton(
+              tooltip: 'Cambia titolo',
+              onPressed: () => _rename(context, ref, transcript),
+              icon: const Icon(Icons.edit_outlined),
             ),
-          ),
-          Expanded(
-            child: TranscriptView(
-              transcript: transcript,
-              onSpeakerTap: (speaker) =>
-                  _renameSpeaker(context, ref, transcript, speaker),
+            IconButton(
+              tooltip: 'Elimina',
+              // Quella in corso si può eliminare solo dopo averla fermata.
+              onPressed: isRecording ? null : () => _delete(context, ref),
+              icon: const Icon(Icons.delete_outline),
             ),
-          ),
-        ],
+          ],
+        ),
+        body: TabBarView(
+          children: [
+            isRecording
+                ? const Center(child: Text('Disponibile a fine registrazione.'))
+                : AnalysisView(transcriptId: id),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: Text(
+                    '${formatDateTime(summary.startedAt)} · '
+                    '${formatDuration(summary.duration)}\n'
+                    'Tocca il nome di una persona per cambiarlo.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                Expanded(
+                  child: TranscriptView(
+                    transcript: transcript,
+                    onSpeakerTap: (speaker) =>
+                        _renameSpeaker(context, ref, transcript, speaker),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

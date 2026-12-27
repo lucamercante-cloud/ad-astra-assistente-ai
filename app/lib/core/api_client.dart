@@ -29,6 +29,9 @@ class ApiClient {
   final http.Client _http;
   final AppSettings _settings;
 
+  /// Generoso perché il server potrebbe doversi svegliare.
+  static const _timeout = Duration(seconds: 90);
+
   Future<bool> isHealthy({required Duration timeout}) async {
     try {
       final res = await _http.get(_uri('/health')).timeout(timeout);
@@ -38,22 +41,28 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> get(
-    String path, {
-    Duration timeout = const Duration(seconds: 90),
-  }) async {
+  Future<dynamic> get(String path) =>
+      _send((headers) => _http.get(_uri('/api$path'), headers: headers));
+
+  Future<dynamic> post(String path, Object body) => _send(
+    (headers) => _http.post(
+      _uri('/api$path'),
+      headers: {...headers, 'Content-Type': 'application/json'},
+      body: jsonEncode(body),
+    ),
+  );
+
+  Future<dynamic> _send(
+    Future<http.Response> Function(Map<String, String> headers) request,
+  ) async {
     if (_settings.token.isEmpty) {
       throw const ApiException(ApiErrorKind.missingToken);
     }
 
     final http.Response res;
     try {
-      res = await _http
-          .get(
-            _uri('/api$path'),
-            headers: {'Authorization': 'Bearer ${_settings.token}'},
-          )
-          .timeout(timeout);
+      res = await request({'Authorization': 'Bearer ${_settings.token}'})
+          .timeout(_timeout);
     } on TimeoutException {
       throw const ApiException(ApiErrorKind.timeout);
     } on Exception {
@@ -70,7 +79,12 @@ class ApiClient {
       case 401:
         throw const ApiException(ApiErrorKind.unauthorized);
       case 429:
-        throw const ApiException(ApiErrorKind.limitReached);
+        throw ApiException(
+          ApiErrorKind.limitReached,
+          retryAfter: int.tryParse(res.headers['retry-after'] ?? ''),
+        );
+      case 502:
+        throw const ApiException(ApiErrorKind.serviceUnavailable);
       case 503:
         throw const ApiException(ApiErrorKind.usageUnavailable);
       default:

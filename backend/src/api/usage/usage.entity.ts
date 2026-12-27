@@ -1,8 +1,8 @@
 export type UsageService = 'deepgram' | 'groq-text' | 'groq-whisper' | 'plantnet' | 'vision' | 'render';
 
-export type UsageUnit = 'requests' | 'audioSeconds' | 'microDollars' | 'bytes';
+export type UsageUnit = 'requests' | 'audioSeconds' | 'microDollars' | 'bytes' | 'tokens';
 
-export type UsagePeriod = 'hour' | 'day' | 'month' | 'total';
+export type UsagePeriod = 'minute' | 'hour' | 'day' | 'month' | 'total';
 
 // quanto consuma una chiamata, per ogni unità contata dal servizio
 export type UsageAmounts = Partial<Record<UsageUnit, number>>;

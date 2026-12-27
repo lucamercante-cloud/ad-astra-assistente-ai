@@ -151,8 +151,9 @@ class TranscriptRepository {
 
   TranscriptSummary _toSummary(TranscriptRow row) => TranscriptSummary(
     id: row.id,
-    title: row.title,
+    title: row.title ?? row.autoTitle,
     startedAt: row.startedAt,
     duration: Duration(seconds: row.durationSeconds),
+    category: row.category,
   );
 }

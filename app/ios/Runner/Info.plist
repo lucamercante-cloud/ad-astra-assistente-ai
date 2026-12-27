@@ -28,6 +28,8 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Ad Astra apre un nuovo evento già compilato, che confermi tu.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Ad Astra usa il microfono per trascrivere le conversazioni che scegli di registrare.</string>
 	<key>LSRequiresIPhoneOS</key>

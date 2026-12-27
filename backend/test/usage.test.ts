@@ -2,6 +2,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'crypto';
 import mongoose from 'mongoose';
+import { usageLimits } from '../src/api/usage/usage.limits';
 import usageSrv from '../src/api/usage/usage.service';
 import { UsageModel } from '../src/api/usage/usage.model';
 import { UsageService } from '../src/api/usage/usage.entity';
@@ -105,7 +106,13 @@ test('il mese di Google cambia a mezzanotte del Pacifico, anche con ora legale',
 });
 
 test('blocca i servizi non configurati e le quantità non valide', async () => {
-    await assert.rejects(usageSrv.reserve('groq-text', { requests: 1 }, now), UsageLimitError);
+    const configured = usageLimits.plantnet;
+    usageLimits.plantnet = [];
+    try {
+        await assert.rejects(usageSrv.reserve('plantnet', { requests: 1 }, now), UsageLimitError);
+    } finally {
+        usageLimits.plantnet = configured;
+    }
     for (const requests of [undefined, 0, -1, 1.5, NaN]) {
         await assert.rejects(usageSrv.reserve('plantnet', { requests }, now), /Invalid requests amount/);
     }

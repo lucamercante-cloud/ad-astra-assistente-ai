@@ -20,12 +20,16 @@ class TranscriptSummary {
     required this.title,
     required this.startedAt,
     required this.duration,
+    this.category,
   });
 
   final int id;
+
+  /// Scritto dall'utente oppure, se manca, proposto dall'analisi.
   final String? title;
   final DateTime startedAt;
   final Duration duration;
+  final String? category;
 }
 
 class Transcript {

@@ -1,3 +1,4 @@
+import { ExternalServiceHandler } from "./external-service.error";
 import { genericErrorHandler } from "./generic";
 import { NotFoundHandler } from "./not-found.error";
 import { UnauthorizedHandler } from "./unauthorized.error";
@@ -11,5 +12,6 @@ export const errorHandlers = [
     NotFoundHandler,
     UsageLimitHandler,
     UsageUnavailableHandler,
+    ExternalServiceHandler,
     genericErrorHandler
 ];

@@ -7,8 +7,13 @@ export const usageLimits: Record<UsageService, UsageLimit[]> = {
     deepgram: [
         { unit: 'microDollars', period: 'total', quota: 200_000_000, threshold: 180_000_000 }
     ],
-    // da compilare quando si sceglie il modello (PIANO_PROGETTO.md, sezione 11)
-    'groq-text': [],
+    // modello openai/gpt-oss-120b; letti dalle risposte di Groq il 27/12/2026,
+    // tranne i token al giorno, che vengono dalla documentazione
+    'groq-text': [
+        { unit: 'requests', period: 'day', quota: 100, threshold: 90 },
+        { unit: 'tokens', period: 'minute', quota: 8000, threshold: 7200 },
+        { unit: 'tokens', period: 'day', quota: 200_000, threshold: 180_000 }
+    ],
     // letti dalle risposte di Groq il 27/12/2026; il limite giornaliero di audio viene dalla documentazione
     'groq-whisper': [
         { unit: 'requests', period: 'day', quota: 100, threshold: 90 },

@@ -11,3 +11,22 @@ String formatDuration(Duration value) {
 String formatDateTime(DateTime value) =>
     '${_two(value.day)}/${_two(value.month)}/${value.year} '
     'alle ${_two(value.hour)}:${_two(value.minute)}';
+
+const _weekdays = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
+const _months = [
+  'gennaio',
+  'febbraio',
+  'marzo',
+  'aprile',
+  'maggio',
+  'giugno',
+  'luglio',
+  'agosto',
+  'settembre',
+  'ottobre',
+  'novembre',
+  'dicembre',
+];
+
+String formatDay(DateTime value) =>
+    '${_weekdays[value.weekday - 1]} ${value.day} ${_months[value.month - 1]}';

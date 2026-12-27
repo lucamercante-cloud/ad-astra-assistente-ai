@@ -11,7 +11,9 @@ class ServiceUsage {
     available: json['available'] as bool,
     limits: [
       for (final limit in json['limits'] as List)
-        UsageLimit.fromJson(limit as Map<String, dynamic>),
+        // I limiti al minuto si rinnovano troppo in fretta per mostrarli.
+        if (limit['period'] != 'minute')
+          UsageLimit.fromJson(limit as Map<String, dynamic>),
     ],
   );
 
@@ -66,6 +68,7 @@ class UsageLimit {
       '${_decimal(used / 60, 1)} min di ${_decimal(quota / 60, 0)} min',
     'bytes' =>
       '${_decimal(used / 1e9, 2)} GB di ${_decimal(quota / 1e9, 0)} GB',
+    'tokens' => '$used di $quota token',
     _ => '$used di $quota richieste',
   };
 

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/server_status.dart';
+import '../features/insights/presentation/analysis_controller.dart';
 import 'server_banner.dart';
 
 /// Cornice comune: avviso sullo stato del server e barra di navigazione.
@@ -38,6 +39,12 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(serverStatusProvider, (previous, next) {
+      if (next == ServerStatus.ready && previous != next) {
+        ref.read(analysisProvider.notifier).resumeUnfinished();
+      }
+    });
+
     return Scaffold(
       body: Column(
         children: [
