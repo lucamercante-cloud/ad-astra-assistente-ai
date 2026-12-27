@@ -6,6 +6,7 @@ import 'package:ad_astra/features/transcription/data/transcription_client.dart';
 import 'package:ad_astra/features/transcription/domain/transcript.dart';
 import 'package:ad_astra/features/transcription/presentation/recording_controller.dart';
 import 'package:ad_astra/features/transcription/domain/transcription_service.dart';
+import 'package:ad_astra/features/tts/data/speech_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,6 +24,7 @@ void main() {
       retry: (_, _) => null,
       overrides: [
         settingsRepositoryProvider.overrideWithValue(FakeSettingsRepository()),
+        speechServiceProvider.overrideWithValue(FakeSpeech()),
         microphoneServiceProvider.overrideWithValue(microphone),
         transcriptionClientProvider.overrideWithValue(client),
         databaseProvider.overrideWithValue(memoryDatabase()),

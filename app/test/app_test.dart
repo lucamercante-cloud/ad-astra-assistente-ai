@@ -1,6 +1,7 @@
 import 'package:ad_astra/features/transcription/data/transcription_client.dart';
 import 'package:ad_astra/features/transcription/domain/transcript.dart';
 import 'package:ad_astra/features/transcription/domain/transcription_service.dart';
+import 'package:ad_astra/features/tts/domain/speech.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -18,43 +19,128 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // Nei test di interfaccia il tempo è simulato: la chiusura dell'audio e il
+  // database hanno bisogno anche di un po' di tempo reale.
+  // Niente pumpAndSettle: con una barra di avanzamento non finirebbe mai.
+  // Con [until] aspetta che compaia, quanto serve: su GitHub il computer è
+  // più lento.
+  Future<void> settle(WidgetTester tester, [Finder? until]) async {
+    for (var i = 1; i <= 300; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      final ready = until == null ? i >= 10 : until.evaluate().isNotEmpty;
+      // almeno un secondo simulato, per finire le animazioni
+      if (i >= 5 && ready) return;
+    }
+    if (until != null) fail('Non è comparso: $until');
+  }
+
+  Future<void> startRecording(
+    WidgetTester tester, {
+    bool allowed = true,
+  }) async {
+    await tester.tap(find.text('Inizia a registrare'));
+    await settle(tester, find.text('Sì, registra'));
+    await tester.tap(find.text('Sì, registra'));
+    await settle(
+      tester,
+      allowed
+          ? find.text('Registrazione in corso')
+          : find.textContaining('Permesso negato'),
+    );
+  }
+
+  group('Foto e lettura', () {
+    testWidgets('dalla foto all\'archivio, letta ad alta voce', (tester) async {
+      final photos = FakePhotos();
+      final speech = FakeSpeech();
+      final settings = FakeSettingsRepository();
+      await tester.pumpApp(photos: photos, speech: speech, settings: settings);
+      await openTab(tester, 'Foto');
+
+      await tester.tap(find.text('Scatta una foto'));
+      await settle(tester, find.textContaining('Nessun testo trovato'));
+      expect(find.textContaining('Nessun testo trovato'), findsOneWidget);
+
+      photos.text = 'Orari. Aperto alle 9.';
+      await tester.tap(find.text('Scegli dalla libreria'));
+      await settle(tester, find.byType(TextField));
+      await tester.enterText(
+        find.byType(TextField),
+        'Orari. Aperto alle 10. Chiuso lunedì.',
+      );
+      await tester.tap(find.text('Salva in Archivio'));
+      await settle(tester, find.text('Testo'));
+      await tester.tap(find.text('Testo'));
+      await settle(tester, find.text('Ascolta'));
+      expect(
+        find.text('Orari. Aperto alle 10. Chiuso lunedì.'),
+        findsOneWidget,
+      );
+      expect(find.text('00:00'), findsNothing);
+
+      await tester.tap(find.text('Ascolta'));
+      await settle(tester, find.text('Lettura'));
+      expect(speech.spoken.single.$1, [
+        'Orari.',
+        'Aperto alle 10.',
+        'Chiuso lunedì.',
+      ]);
+      await tester.tap(find.byTooltip('Pausa'));
+      await settle(tester, find.text('Lettura in pausa'));
+      await tester.tap(find.byTooltip('Riprendi'));
+      await settle(tester, find.text('Lettura'));
+
+      // cambiando velocità riparte dalla frase in corso
+      speech.emit(SpeechStatus.playing, 1);
+      await settle(tester);
+      await tester.tap(find.byTooltip('Velocità'));
+      await settle(tester, find.text('Veloce'));
+      await tester.tap(find.text('Veloce'));
+      await settle(tester);
+      expect(speech.spoken.last.$1, ['Aperto alle 10.', 'Chiuso lunedì.']);
+      expect(speech.spoken.last.$2, SpeechSpeed.fast.rate);
+      expect(settings.speechSpeed, 'fast');
+
+      speech.emit(SpeechStatus.finished, 1);
+      await settle(tester);
+      expect(find.text('Lettura'), findsNothing);
+
+      await tester.tap(find.byType(BackButton));
+      await settle(tester, find.textContaining('Foto del'));
+      expect(find.textContaining('Foto del'), findsOneWidget);
+    });
+
+    testWidgets('registrare ferma la lettura', (tester) async {
+      final speech = FakeSpeech();
+      final photos = FakePhotos()..text = 'Testo.';
+      await tester.pumpApp(photos: photos, speech: speech);
+      await openTab(tester, 'Foto');
+      await tester.tap(find.text('Scatta una foto'));
+      await settle(tester, find.text('Salva in Archivio'));
+      await tester.tap(find.text('Salva in Archivio'));
+      await settle(tester, find.text('Testo'));
+      await tester.tap(find.text('Testo'));
+      await settle(tester, find.text('Ascolta'));
+      await tester.tap(find.text('Ascolta'));
+      await settle(tester, find.byTooltip('Interrompi'));
+
+      await openTab(tester, 'Registra');
+      await startRecording(tester);
+      expect(speech.stops, 1);
+      expect(find.byTooltip('Interrompi'), findsNothing);
+      await tester.tap(find.text('Ferma e salva'));
+      await settle(tester, find.text('Inizia a registrare'));
+    });
+  });
+
   group('Registrazione', () {
     const hello = FinalText([
       TranscriptSegment(speaker: 0, text: 'Buongiorno.', start: 0),
       TranscriptSegment(speaker: 1, text: 'Salve!', start: 2),
     ], end: 3);
-
-    // Nei test di interfaccia il tempo è simulato: la chiusura dell'audio e il
-    // database hanno bisogno anche di un po' di tempo reale.
-    // Niente pumpAndSettle: con una barra di avanzamento non finirebbe mai.
-    // Con [until] aspetta che compaia, quanto serve: su GitHub il computer è
-    // più lento.
-    Future<void> settle(WidgetTester tester, [Finder? until]) async {
-      for (var i = 1; i <= 300; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump(const Duration(milliseconds: 200));
-        final ready = until == null ? i >= 10 : until.evaluate().isNotEmpty;
-        // almeno un secondo simulato, per finire le animazioni
-        if (i >= 5 && ready) return;
-      }
-    }
-
-    Future<void> startRecording(
-      WidgetTester tester, {
-      bool allowed = true,
-    }) async {
-      await tester.tap(find.text('Inizia a registrare'));
-      await settle(tester, find.text('Sì, registra'));
-      await tester.tap(find.text('Sì, registra'));
-      await settle(
-        tester,
-        allowed
-            ? find.text('Registrazione in corso')
-            : find.textContaining('Permesso negato'),
-      );
-    }
 
     testWidgets('dal consenso all\'archivio', (tester) async {
       final microphone = FakeMicrophone();

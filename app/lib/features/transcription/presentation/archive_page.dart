@@ -16,6 +16,9 @@ class ArchivePage extends ConsumerStatefulWidget {
 class _ArchivePageState extends ConsumerState<ArchivePage> {
   String? _category;
 
+  /// true solo foto, false solo registrazioni, null tutto.
+  bool? _photos;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -38,20 +41,36 @@ class _ArchivePageState extends ConsumerState<ArchivePage> {
       ..sort();
     // Se l'ultima di una categoria è stata eliminata, il filtro si annulla.
     final selected = categories.contains(_category) ? _category : null;
+    final hasBoth =
+        all.any((item) => item.isPhoto) && all.any((item) => !item.isPhoto);
+    final photos = hasBoth ? _photos : null;
     final items = [
       for (final item in all)
-        if (selected == null || item.category == selected) item,
+        if ((selected == null || item.category == selected) &&
+            (photos == null || item.isPhoto == photos))
+          item,
     ];
 
     return Column(
       children: [
-        if (categories.isNotEmpty)
+        if (hasBoth || categories.isNotEmpty)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               spacing: 8,
               children: [
+                if (hasBoth)
+                  for (final (value, label) in const [
+                    (false, 'Registrazioni'),
+                    (true, 'Foto'),
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: photos == value,
+                      onSelected: (selected) =>
+                          setState(() => _photos = selected ? value : null),
+                    ),
                 for (final category in categories)
                   FilterChip(
                     label: Text(category),
@@ -75,11 +94,14 @@ class _ArchivePageState extends ConsumerState<ArchivePage> {
   Widget _tile(TranscriptSummary item) {
     final date = formatDateTime(item.startedAt);
     return ListTile(
-      title: Text(item.title ?? 'Registrazione del $date'),
+      leading: Icon(item.isPhoto ? Icons.photo_outlined : Icons.mic_none),
+      title: Text(
+        item.title ?? '${item.isPhoto ? 'Foto' : 'Registrazione'} del $date',
+      ),
       subtitle: Text(
         [
           if (item.title != null) date,
-          formatDuration(item.duration),
+          if (!item.isPhoto) formatDuration(item.duration),
           ?item.category,
         ].join(' · '),
       ),

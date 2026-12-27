@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/server_status.dart';
 import '../features/insights/presentation/analysis_controller.dart';
+import '../features/tts/presentation/reader_bar.dart';
 import 'server_banner.dart';
 
 /// Cornice comune: avviso sullo stato del server e barra di navigazione.
@@ -49,6 +50,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       body: Column(
         children: [
           Expanded(child: widget.shell),
+          const ReaderBar(),
           const ServerBanner(),
         ],
       ),
@@ -60,6 +62,11 @@ class _AppShellState extends ConsumerState<AppShell> {
             icon: Icon(Icons.mic_none),
             selectedIcon: Icon(Icons.mic),
             label: 'Registra',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.photo_camera_outlined),
+            selectedIcon: Icon(Icons.photo_camera),
+            label: 'Foto',
           ),
           NavigationDestination(
             icon: Icon(Icons.article_outlined),

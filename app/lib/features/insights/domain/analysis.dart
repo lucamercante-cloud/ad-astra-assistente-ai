@@ -75,6 +75,12 @@ class Analysis {
   Iterable<AnalysisItem> ofKind(AnalysisItemKind kind) =>
       items.where((item) => item.kind == kind);
 
+  /// Riassunto e punti principali, per la lettura ad alta voce.
+  String get spokenText => [
+    summary,
+    for (final item in ofKind(AnalysisItemKind.point)) item.text,
+  ].join('\n');
+
   /// Testo della parte da inviare per unire i riassunti.
   String get digest {
     final points = ofKind(AnalysisItemKind.point).map((item) => item.text);

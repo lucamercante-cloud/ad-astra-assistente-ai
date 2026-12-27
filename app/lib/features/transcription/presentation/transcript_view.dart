@@ -61,22 +61,25 @@ class TranscriptView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        InkWell(
-          onTap: speaker == null || onSpeakerTap == null
-              ? null
-              : () => onSpeakerTap!(speaker),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text(
-              speaker == null
-                  ? time
-                  : '${transcript.speakerLabel(speaker)} · $time',
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: speaker == null ? null : colors[speaker % colors.length],
+        if (!transcript.summary.isPhoto)
+          InkWell(
+            onTap: speaker == null || onSpeakerTap == null
+                ? null
+                : () => onSpeakerTap!(speaker),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                speaker == null
+                    ? time
+                    : '${transcript.speakerLabel(speaker)} · $time',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: speaker == null
+                      ? null
+                      : colors[speaker % colors.length],
+                ),
               ),
             ),
           ),
-        ),
         SelectableText(paragraph.text, style: theme.textTheme.bodyLarge),
       ],
     );

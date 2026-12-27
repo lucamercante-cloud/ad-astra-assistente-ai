@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/ocr/presentation/photo_page.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/transcription/presentation/archive_page.dart';
 import '../features/transcription/presentation/record_page.dart';
@@ -24,6 +25,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/registra',
                 builder: (context, state) => const RecordPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/foto',
+                builder: (context, state) => const PhotoPage(),
               ),
             ],
           ),

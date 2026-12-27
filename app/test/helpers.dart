@@ -9,11 +9,14 @@ import 'package:ad_astra/core/database.dart';
 import 'package:ad_astra/features/insights/data/calendar_service.dart';
 import 'package:ad_astra/features/insights/domain/analysis.dart';
 import 'package:ad_astra/features/insights/presentation/analysis_controller.dart';
+import 'package:ad_astra/features/ocr/data/photo_service.dart';
 import 'package:ad_astra/features/settings/data/settings_repository.dart';
 import 'package:ad_astra/features/settings/domain/app_settings.dart';
 import 'package:ad_astra/features/transcription/data/microphone_service.dart';
 import 'package:ad_astra/features/transcription/data/transcription_client.dart';
 import 'package:ad_astra/features/transcription/domain/transcription_service.dart';
+import 'package:ad_astra/features/tts/data/speech_service.dart';
+import 'package:ad_astra/features/tts/domain/speech.dart';
 import 'package:ad_astra/main.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -31,6 +34,13 @@ class FakeSettingsRepository implements SettingsRepository {
 
   AppSettings saved;
   String? service;
+  String? speechSpeed;
+
+  @override
+  Future<String?> loadSpeechSpeed() async => speechSpeed;
+
+  @override
+  Future<void> saveSpeechSpeed(String speed) async => speechSpeed = speed;
 
   @override
   Future<String?> loadService() async => service;
@@ -137,6 +147,49 @@ class FakeCalendar implements CalendarService {
   }
 }
 
+class FakePhotos implements PhotoService {
+  String? path = 'foto.jpg';
+  String text = '';
+
+  @override
+  Future<String?> pick({required bool fromCamera}) async => path;
+
+  @override
+  Future<String> readText(String path) async => text;
+}
+
+/// Si comporta come NativeFeatures.swift: conferma i comandi con un avviso.
+class FakeSpeech implements SpeechService {
+  final _events = StreamController<SpeechEvent>.broadcast();
+  final spoken = <(List<String>, double)>[];
+  int stops = 0;
+
+  void emit(SpeechStatus status, [int index = 0]) =>
+      _events.add(SpeechEvent(status, index));
+
+  @override
+  late final Stream<SpeechEvent> events = _events.stream;
+
+  @override
+  Future<void> speak(
+    List<String> texts, {
+    required String language,
+    required double rate,
+  }) async {
+    spoken.add((texts, rate));
+    emit(SpeechStatus.playing);
+  }
+
+  @override
+  Future<void> pause() async => emit(SpeechStatus.paused);
+
+  @override
+  Future<void> resume() async => emit(SpeechStatus.playing);
+
+  @override
+  Future<void> stop() async => stops++;
+}
+
 final analysisJson = {
   'title': 'Consegna del sito',
   'category': 'Lavoro',
@@ -221,6 +274,8 @@ extension PumpApp on WidgetTester {
     FakeMicrophone? microphone,
     FakeClient? client,
     FakeCalendar? calendar,
+    FakePhotos? photos,
+    FakeSpeech? speech,
     AppDatabase? database,
     bool settle = true,
   }) async {
@@ -246,6 +301,8 @@ extension PumpApp on WidgetTester {
           transcriptionClientProvider.overrideWithValue(client ?? FakeClient()),
           databaseProvider.overrideWithValue(db),
           calendarServiceProvider.overrideWithValue(calendar ?? FakeCalendar()),
+          photoServiceProvider.overrideWithValue(photos ?? FakePhotos()),
+          speechServiceProvider.overrideWithValue(speech ?? FakeSpeech()),
           analysisPauseProvider.overrideWithValue(Duration.zero),
         ],
         child: const AdAstraApp(),

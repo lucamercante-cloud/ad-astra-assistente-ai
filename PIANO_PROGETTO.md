@@ -5,7 +5,7 @@ App mobile a uso personale che trascrive conversazioni, le elabora con l'AI e ri
 
 ## 2. Vincoli
 - Solo piani gratuiti. **Nessun addebito, mai.**
-- Sviluppo su Windows; test quotidiano in Chrome (grafica e navigazione) e sull'iPhone (microfono, fotocamera, ML Kit, voce). Emulatore Android rimandato: da valutare nella tappa 2 se le prove sull'iPhone sono troppo lente.
+- Sviluppo su Windows; test quotidiano in Chrome (grafica e navigazione) e sull'iPhone (microfono, fotocamera, testo da foto, voce). Emulatore Android rimandato: da valutare nella tappa 2 se le prove sull'iPhone sono troppo lente.
 - Dispositivo finale: iPhone 13 Pro (senza Apple Intelligence).
 - Distribuzione privata, senza App Store.
 - Lingua dell'interfaccia: italiano.
@@ -19,9 +19,9 @@ App mobile a uso personale che trascrive conversazioni, le elabora con l'AI e ri
 | F3 | Riassunti | Groq | Online |
 | F4 | Cose da fare, scadenze, decisioni | Groq | Online |
 | F5 | Titoli e categorie automatici | Groq | Online |
-| F7 | Traduzione | ML Kit (`google_mlkit_translation`) | Sul telefono |
-| F9 | Lettura ad alta voce | `flutter_tts` | Sul telefono |
-| F10 | Testo da foto | ML Kit (`google_mlkit_text_recognition`) | Sul telefono |
+| F7 | Traduzione | Apple Translation (iOS 26) | Sul telefono |
+| F9 | Lettura ad alta voce | Voci di iOS (`AVSpeechSynthesizer`) | Sul telefono |
+| F10 | Testo da foto | Apple Vision | Sul telefono |
 | F12 | Riconoscimento piante | Pl@ntNet API | Online |
 | F13 | Riconoscimento monumenti | Google Cloud Vision (Landmark Detection) | Online |
 
@@ -66,7 +66,7 @@ Decisioni della tappa 3 (27/12/2026):
 iPhone (Flutter) --HTTPS / WSS--> Backend (Express su Render) --> Deepgram, Groq, Pl@ntNet, Vision
         |                                  |
         |                                  +--> MongoDB Atlas (consumi)
-        +-- sul telefono: ML Kit (testo, traduzione), lettura vocale, database locale
+        +-- sul telefono: funzioni di iOS (testo, traduzione), lettura vocale, database locale
 ```
 Regole:
 - Le chiavi API e la stringa di connessione ad Atlas stanno **solo** nel backend: `.env` in locale (escluso da Git), variabili d'ambiente su Render.
@@ -150,7 +150,7 @@ Ogni tappa si chiude solo quando funziona ed è provata.
 - [ ] **0. Preparazione:** installare Git, Node.js e Flutter; creare il repository GitHub, gli account (Render, Atlas, servizi) e le chiavi; app vuota con richiesta del microfono **installata sull'iPhone** (subito, per scoprire i problemi presto).
 - [x] **1. Base:** backend con autenticazione e contatore dei consumi su Atlas (con test), primo deploy su Render; tema e navigazione dell'app.
 - [x] **2. Trascrizione:** F1, F2, salvataggio locale.
-- [ ] **3. Analisi:** F3, F4, F5 (testi lunghi divisi in blocchi).
+- [x] **3. Analisi:** F3, F4, F5, calendario (testi lunghi divisi in blocchi).
 - [ ] **4. Sul telefono:** F7, F9, F10.
 - [ ] **5. Foto:** F12, F13.
 - [ ] **6. Rifinitura:** schermata Consumi, errori, mancanza di rete, grafica.

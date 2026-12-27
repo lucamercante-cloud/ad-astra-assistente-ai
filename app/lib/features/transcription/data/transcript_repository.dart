@@ -25,12 +25,24 @@ class TranscriptRepository {
 
   final AppDatabase _db;
 
+  static const _photo = 'foto';
+
   Future<int> create({required String service, required DateTime startedAt}) =>
       _db
           .into(_db.transcripts)
           .insert(
             TranscriptsCompanion.insert(startedAt: startedAt, service: service),
           );
+
+  /// Le foto stanno nella stessa tabella: archivio e analisi sono uguali.
+  Future<int> createFromPhoto(String text, DateTime takenAt) =>
+      _db.transaction(() async {
+        final id = await create(service: _photo, startedAt: takenAt);
+        await addSegments(id, [
+          TranscriptSegment(speaker: null, text: text, start: 0),
+        ], duration: Duration.zero);
+        return id;
+      });
 
   /// Salva i testi appena arrivano: un'interruzione non li fa perdere.
   Future<void> addSegments(
@@ -155,5 +167,6 @@ class TranscriptRepository {
     startedAt: row.startedAt,
     duration: Duration(seconds: row.durationSeconds),
     category: row.category,
+    isPhoto: row.service == _photo,
   );
 }

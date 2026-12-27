@@ -21,6 +21,7 @@ class TranscriptSummary {
     required this.startedAt,
     required this.duration,
     this.category,
+    this.isPhoto = false,
   });
 
   final int id;
@@ -30,6 +31,9 @@ class TranscriptSummary {
   final DateTime startedAt;
   final Duration duration;
   final String? category;
+
+  /// Testo letto da una foto invece che da una registrazione.
+  final bool isPhoto;
 }
 
 class Transcript {
@@ -45,6 +49,14 @@ class Transcript {
 
   String speakerLabel(int speaker) =>
       speakerNames[speaker] ?? 'Persona ${speaker + 1}';
+
+  /// Testo semplice, per la lettura ad alta voce.
+  String get plainText => [
+    for (final paragraph in paragraphs)
+      paragraph.speaker == null
+          ? paragraph.text
+          : '${speakerLabel(paragraph.speaker!)}: ${paragraph.text}',
+  ].join('\n');
 
   /// Unisce le frasi consecutive della stessa persona, per leggerle meglio.
   /// Senza persone (Groq) ogni parte resta separata, o sarebbe un unico blocco.

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api_exception.dart';
 import '../../insights/presentation/analysis_controller.dart';
 import '../../settings/presentation/settings_controller.dart';
+import '../../tts/presentation/reader_controller.dart';
 import '../../usage/data/usage_repository.dart';
 import '../data/microphone_service.dart';
 import '../data/transcript_repository.dart';
@@ -145,6 +146,8 @@ class RecordingController extends Notifier<RecordingState> {
     _saves = Future.value();
 
     try {
+      // Il microfono sentirebbe la lettura ad alta voce.
+      await ref.read(readerProvider.notifier).stop();
       final microphone = ref.read(microphoneServiceProvider);
       if (!await microphone.requestPermission()) {
         throw const _RecordingProblem(
