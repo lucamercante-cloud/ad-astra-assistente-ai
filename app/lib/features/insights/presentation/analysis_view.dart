@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
 import '../../tts/presentation/reader_bar.dart';
+import '../../translation/presentation/translation_page.dart';
 import '../data/analysis_repository.dart';
 import '../data/calendar_service.dart';
 import '../domain/analysis.dart';
@@ -121,7 +122,12 @@ class _Result extends StatelessWidget {
         Chip(label: Text(analysis.category)),
         const SizedBox(height: 8),
         SelectableText(analysis.summary, style: theme.textTheme.bodyLarge),
-        ListenButton(text: analysis.spokenText),
+        Wrap(
+          children: [
+            ListenButton(text: analysis.spokenText),
+            TranslateButton(text: analysis.spokenText),
+          ],
+        ),
         ...section('Punti principali', AnalysisItemKind.point),
         ...section('Cose da fare', AnalysisItemKind.task),
         ...section('Appuntamenti', AnalysisItemKind.event),

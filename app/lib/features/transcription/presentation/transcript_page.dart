@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/format.dart';
 import '../../insights/presentation/analysis_view.dart';
 import '../../tts/presentation/reader_bar.dart';
+import '../../translation/presentation/translation_page.dart';
 import '../data/transcript_repository.dart';
 import '../domain/transcript.dart';
 import 'recording_controller.dart';
@@ -138,7 +139,13 @@ class TranscriptPage extends ConsumerWidget {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
-                ListenButton(text: transcript.plainText),
+                Wrap(
+                  children: [
+                    ListenButton(text: transcript.plainText),
+                    if (!isRecording)
+                      TranslateButton(text: transcript.plainText),
+                  ],
+                ),
                 Expanded(
                   child: TranscriptView(
                     transcript: transcript,

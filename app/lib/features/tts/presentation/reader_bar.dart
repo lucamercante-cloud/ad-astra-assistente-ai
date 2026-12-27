@@ -55,10 +55,10 @@ class ReaderBar extends ConsumerWidget {
 }
 
 class ListenButton extends ConsumerWidget {
-  const ListenButton({super.key, required this.text, this.language = 'it-IT'});
+  const ListenButton({super.key, required this.text, this.language});
 
   final String text;
-  final String language;
+  final String? language;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

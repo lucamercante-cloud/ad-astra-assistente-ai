@@ -11,6 +11,7 @@ class SettingsRepository {
   static const _tokenKey = 'app_token';
   static const _serviceKey = 'transcription_service';
   static const _speechSpeedKey = 'speech_speed';
+  static const _translationTargetKey = 'translation_target';
 
   static const _storage = FlutterSecureStorage(
     // Il token resta su questo iPhone: non finisce nei backup su altri telefoni.
@@ -37,6 +38,12 @@ class SettingsRepository {
 
   Future<void> saveSpeechSpeed(String speed) =>
       _storage.write(key: _speechSpeedKey, value: speed);
+
+  Future<String?> loadTranslationTarget() =>
+      _storage.read(key: _translationTargetKey);
+
+  Future<void> saveTranslationTarget(String code) =>
+      _storage.write(key: _translationTargetKey, value: code);
 
   Future<void> save(AppSettings settings) async {
     await _storage.write(key: _serverUrlKey, value: settings.serverUrl);

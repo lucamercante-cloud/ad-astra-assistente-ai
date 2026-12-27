@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../transcription/data/transcript_repository.dart';
+import '../../translation/presentation/translation_page.dart';
 import '../data/photo_service.dart';
 
 class PhotoPage extends ConsumerStatefulWidget {
@@ -98,6 +99,11 @@ class _PhotoPageState extends ConsumerState<PhotoPage> {
         title: const Text('Foto'),
         actions: [
           if (_hasText) ...[
+            IconButton(
+              tooltip: 'Traduci',
+              onPressed: () => openTranslation(context, _text.text),
+              icon: const Icon(Icons.translate),
+            ),
             IconButton(
               tooltip: 'Copia',
               onPressed: _copy,

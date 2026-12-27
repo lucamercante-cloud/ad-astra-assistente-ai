@@ -17,9 +17,12 @@ import 'package:ad_astra/features/transcription/data/transcription_client.dart';
 import 'package:ad_astra/features/transcription/domain/transcription_service.dart';
 import 'package:ad_astra/features/tts/data/speech_service.dart';
 import 'package:ad_astra/features/tts/domain/speech.dart';
+import 'package:ad_astra/features/translation/data/translation_service.dart';
+import 'package:ad_astra/features/translation/domain/translation.dart';
 import 'package:ad_astra/main.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -35,6 +38,14 @@ class FakeSettingsRepository implements SettingsRepository {
   AppSettings saved;
   String? service;
   String? speechSpeed;
+  String? translationTarget;
+
+  @override
+  Future<String?> loadTranslationTarget() async => translationTarget;
+
+  @override
+  Future<void> saveTranslationTarget(String code) async =>
+      translationTarget = code;
 
   @override
   Future<String?> loadSpeechSpeed() async => speechSpeed;
@@ -163,6 +174,7 @@ class FakeSpeech implements SpeechService {
   final _events = StreamController<SpeechEvent>.broadcast();
   final spoken = <(List<String>, double)>[];
   int stops = 0;
+  String? language;
 
   void emit(SpeechStatus status, [int index = 0]) =>
       _events.add(SpeechEvent(status, index));
@@ -173,9 +185,10 @@ class FakeSpeech implements SpeechService {
   @override
   Future<void> speak(
     List<String> texts, {
-    required String language,
+    required String? language,
     required double rate,
   }) async {
+    this.language = language;
     spoken.add((texts, rate));
     emit(SpeechStatus.playing);
   }
@@ -188,6 +201,40 @@ class FakeSpeech implements SpeechService {
 
   @override
   Future<void> stop() async => stops++;
+}
+
+/// Italiano e inglese scaricati, francese no.
+class FakeTranslation implements TranslationService {
+  @override
+  Future<TranslationOptions> loadOptions(String text, {String? source}) async {
+    final from = source ?? 'it';
+    return TranslationOptions(
+      source: from,
+      languages: [
+        for (final (code, name) in const [
+          ('fr', 'francese'),
+          ('en', 'inglese'),
+          ('it', 'italiano'),
+        ])
+          TranslationLanguage(
+            code: code,
+            name: name,
+            supported: code != from,
+            installed: code != from && code != 'fr',
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<List<String>> translate(
+    List<String> texts, {
+    required String source,
+    required String target,
+  }) async {
+    if (target == 'fr') throw PlatformException(code: 'notInstalled');
+    return [for (final text in texts) '[$target] $text'];
+  }
 }
 
 final analysisJson = {
@@ -302,6 +349,7 @@ extension PumpApp on WidgetTester {
           databaseProvider.overrideWithValue(db),
           calendarServiceProvider.overrideWithValue(calendar ?? FakeCalendar()),
           photoServiceProvider.overrideWithValue(photos ?? FakePhotos()),
+          translationServiceProvider.overrideWithValue(FakeTranslation()),
           speechServiceProvider.overrideWithValue(speech ?? FakeSpeech()),
           analysisPauseProvider.overrideWithValue(Duration.zero),
         ],

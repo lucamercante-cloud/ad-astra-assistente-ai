@@ -1,5 +1,6 @@
 import 'package:ad_astra/features/ocr/domain/text_line.dart';
 import 'package:ad_astra/features/tts/domain/speech.dart';
+import 'package:ad_astra/features/translation/domain/translation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 TextLine line(
@@ -38,6 +39,15 @@ void main() {
       'Pane 2,50\nLatte 1,80\nTotale da pagare in cassa 4,30',
     );
     expect(joinLines([]), '');
+  });
+
+  test('divide i paragrafi lunghi solo a fine frase', () {
+    expect(splitForTranslation('Uno. Due.\n\nTre.'), ['Uno. Due.', 'Tre.']);
+    expect(splitForTranslation('Uno due. Tre. Quattro.', maxLength: 12), [
+      'Uno due.',
+      'Tre.',
+      'Quattro.',
+    ]);
   });
 
   test('divide in frasi senza perdere testo', () {

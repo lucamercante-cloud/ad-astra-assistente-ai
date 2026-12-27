@@ -1,9 +1,12 @@
 import AVFoundation
 import Flutter
+import NaturalLanguage
+import Translation
 import UIKit
 import Vision
 
-/// Funzioni di iOS usate dall'app: testo dalle foto e lettura ad alta voce.
+/// Funzioni di iOS usate dall'app: testo dalle foto, lettura ad alta voce e
+/// traduzione.
 /// Dart le chiama per nome attraverso il canale "ad_astra/native".
 final class NativeFeatures: NSObject, AVSpeechSynthesizerDelegate {
   private static var shared: NativeFeatures?
@@ -33,7 +36,7 @@ final class NativeFeatures: NSObject, AVSpeechSynthesizerDelegate {
     case "speak":
       speak(
         texts: arguments["texts"] as? [String] ?? [],
-        language: arguments["language"] as? String ?? "it-IT",
+        language: arguments["language"] as? String,
         rate: arguments["rate"] as? Double ?? 0.5,
         result: result)
     case "pauseSpeech":
@@ -45,6 +48,12 @@ final class NativeFeatures: NSObject, AVSpeechSynthesizerDelegate {
       synthesizer.stopSpeaking(at: .immediate)
       releaseAudio()
       result(nil)
+    case "translationOptions", "translate":
+      guard #available(iOS 26.0, *) else {
+        result(FlutterError(code: "unsupported", message: nil, details: nil))
+        return
+      }
+      runTranslation(call.method, arguments, result: result)
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -89,7 +98,7 @@ final class NativeFeatures: NSObject, AVSpeechSynthesizerDelegate {
   // MARK: - Lettura ad alta voce
 
   private func speak(
-    texts: [String], language: String, rate: Double, result: @escaping FlutterResult
+    texts: [String], language: String?, rate: Double, result: @escaping FlutterResult
   ) {
     utterances = []
     synthesizer.stopSpeaking(at: .immediate)
@@ -103,7 +112,9 @@ final class NativeFeatures: NSObject, AVSpeechSynthesizerDelegate {
       return
     }
 
-    let voice = bestVoice(for: language)
+    // Senza lingua si riconosce dal testo: una foto può essere in inglese.
+    let voice = bestVoice(
+      for: language ?? Self.detectLanguage(texts.joined(separator: " ")) ?? "it")
     utterances = texts.map { text in
       let utterance = AVSpeechUtterance(string: text)
       utterance.voice = voice
@@ -116,14 +127,41 @@ final class NativeFeatures: NSObject, AVSpeechSynthesizerDelegate {
 
   /// La voce migliore tra quelle scaricate, altrimenti quella di iOS.
   private func bestVoice(for language: String) -> AVSpeechSynthesisVoice? {
-    let prefix = String(language.prefix(2))
+    let locale = Self.speechLocale(language)
+    let prefix = String(locale.prefix(while: { $0 != "-" })) + "-"
+    // A parità di qualità vince l'accento giusto, per esempio en-US.
+    func score(_ voice: AVSpeechSynthesisVoice) -> Int {
+      voice.quality.rawValue * 2 + (voice.language == locale ? 1 : 0)
+    }
     let best = AVSpeechSynthesisVoice.speechVoices()
       .filter { $0.language.hasPrefix(prefix) }
-      .max { $0.quality.rawValue < $1.quality.rawValue }
+      .max { score($0) < score($1) }
     if let best = best, best.quality != .default {
       return best
     }
-    return AVSpeechSynthesisVoice(language: language) ?? best
+    return AVSpeechSynthesisVoice(language: locale) ?? best
+  }
+
+  /// Le voci vogliono anche il paese: "en" diventa "en-US".
+  private static func speechLocale(_ language: String) -> String {
+    guard #available(iOS 16.0, *) else { return language }
+    let short = Locale.Language(identifier: language)
+    let full = Locale.Language(identifier: short.maximalIdentifier)
+    guard let code = full.languageCode?.identifier,
+      let region = (short.region ?? full.region)?.identifier
+    else { return language }
+    return "\(code)-\(region)"
+  }
+
+  /// Lingua del testo, nil se non è abbastanza chiara.
+  private static func detectLanguage(_ text: String) -> String? {
+    let recognizer = NLLanguageRecognizer()
+    recognizer.processString(String(text.prefix(2000)))
+    guard
+      let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first,
+      confidence > 0.6
+    else { return nil }
+    return language.rawValue
   }
 
   private func releaseAudio() {
@@ -167,5 +205,78 @@ final class NativeFeatures: NSObject, AVSpeechSynthesizerDelegate {
     _ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance
   ) {
     notify("finished", utterance)
+  }
+}
+
+// MARK: - Traduzione
+
+@available(iOS 26.0, *)
+extension NativeFeatures {
+  private func runTranslation(
+    _ method: String, _ arguments: [String: Any], result: @escaping FlutterResult
+  ) {
+    let source = arguments["source"] as? String
+    let text = arguments["text"] as? String ?? ""
+    let texts = arguments["texts"] as? [String] ?? []
+    let target = arguments["target"] as? String ?? "it"
+
+    Task { @MainActor in
+      do {
+        if method == "translate" {
+          result(try await Self.translate(texts, from: source ?? "it", to: target))
+        } else {
+          result(await Self.translationOptions(for: text, source: source))
+        }
+      } catch TranslationError.notInstalled {
+        result(FlutterError(code: "notInstalled", message: nil, details: nil))
+      } catch {
+        result(
+          FlutterError(code: "translation", message: error.localizedDescription, details: nil))
+      }
+    }
+  }
+
+  /// Lingua di partenza e, per ogni altra, se è traducibile e già scaricata.
+  private static func translationOptions(
+    for text: String, source: String?
+  ) async -> [String: Any] {
+    let availability = LanguageAvailability()
+    let supported = await availability.supportedLanguages
+    let wanted = Locale.Language(identifier: source ?? detectLanguage(text) ?? "it")
+    let from =
+      supported.first { $0.minimalIdentifier == wanted.minimalIdentifier }
+      ?? supported.first { $0.languageCode == wanted.languageCode }
+      ?? wanted
+
+    let italian = Locale(identifier: "it")
+    var languages: [[String: Any]] = []
+    for language in supported {
+      let status = await availability.status(from: from, to: language)
+      let code = language.minimalIdentifier
+      languages.append([
+        "code": code,
+        "name": italian.localizedString(forIdentifier: code) ?? code,
+        "supported": status != .unsupported,
+        "installed": status == .installed,
+      ])
+    }
+    languages.sort { ($0["name"] as? String ?? "") < ($1["name"] as? String ?? "") }
+    return ["source": from.minimalIdentifier, "languages": languages]
+  }
+
+  private static func translate(
+    _ texts: [String], from source: String, to target: String
+  ) async throws -> [String] {
+    let from = Locale.Language(identifier: source)
+    let to = Locale.Language(identifier: target)
+    guard await LanguageAvailability().status(from: from, to: to) == .installed else {
+      throw TranslationError.notInstalled
+    }
+    let session = TranslationSession(installedSource: from, target: to)
+    let requests = texts.map {
+      TranslationSession.Request(sourceText: $0, clientIdentifier: nil)
+    }
+    // le risposte arrivano nello stesso ordine
+    return try await session.translations(from: requests).map { $0.targetText }
   }
 }

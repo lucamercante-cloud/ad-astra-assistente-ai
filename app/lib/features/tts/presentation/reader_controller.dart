@@ -32,7 +32,9 @@ final readerProvider = NotifierProvider<ReaderController, ReaderState>(
 /// Legge un testo alla volta, anche mentre si cambia schermata.
 class ReaderController extends Notifier<ReaderState> {
   List<String> _texts = const [];
-  String _language = 'it-IT';
+
+  /// Senza, iOS la riconosce dal testo.
+  String? _language;
 
   /// Primo testo dell'ultimo invio e testo in lettura.
   int _start = 0;
@@ -47,7 +49,7 @@ class ReaderController extends Notifier<ReaderState> {
     return const ReaderState();
   }
 
-  Future<void> read(String text, {String language = 'it-IT'}) async {
+  Future<void> read(String text, {String? language}) async {
     _texts = splitForSpeech(text);
     if (_texts.isEmpty) return;
     _language = language;

@@ -26,7 +26,7 @@ class SpeechService {
 
   Future<void> speak(
     List<String> texts, {
-    required String language,
+    required String? language,
     required double rate,
   }) => nativeChannel.invokeMethod('speak', {
     'texts': texts,

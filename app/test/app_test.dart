@@ -113,6 +113,43 @@ void main() {
       expect(find.textContaining('Foto del'), findsOneWidget);
     });
 
+    testWidgets('traduce, legge la traduzione e ricorda la lingua', (
+      tester,
+    ) async {
+      final photos = FakePhotos()..text = 'Primo.\nSecondo.';
+      final speech = FakeSpeech();
+      final settings = FakeSettingsRepository();
+      await tester.pumpApp(photos: photos, speech: speech, settings: settings);
+      await openTab(tester, 'Foto');
+      await tester.tap(find.text('Scatta una foto'));
+      await settle(tester, find.byTooltip('Traduci'));
+      await tester.tap(find.byTooltip('Traduci'));
+      await settle(tester, find.text('[en] Secondo.'));
+      expect(find.text('Primo.'), findsOneWidget);
+      expect(find.text('[en] Primo.'), findsOneWidget);
+
+      await tester.tap(find.text('Ascolta'));
+      await settle(tester, find.text('Lettura'));
+      expect(speech.language, 'en');
+      expect(speech.spoken.single.$1, ['[en] Primo.', '[en] Secondo.']);
+
+      // lingua non scaricata: spiega come fare
+      await tester.tap(find.text('inglese'));
+      await settle(tester, find.text('francese (da scaricare)'));
+      await tester.tap(find.text('francese (da scaricare)').last);
+      await settle(tester, find.textContaining('Lingue scaricate'));
+      expect(find.text('Ascolta'), findsNothing);
+      expect(settings.translationTarget, 'fr');
+
+      // cambiando la lingua di partenza si ricalcolano quelle di arrivo
+      await tester.tap(find.text('italiano'));
+      await settle(tester, find.text('inglese'));
+      await tester.tap(find.text('inglese').last);
+      await settle(tester);
+      expect(find.text('italiano'), findsNothing);
+      expect(find.text('inglese'), findsOneWidget);
+    });
+
     testWidgets('registrare ferma la lettura', (tester) async {
       final speech = FakeSpeech();
       final photos = FakePhotos()..text = 'Testo.';
