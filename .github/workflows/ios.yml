@@ -12,10 +12,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ios-${{ github.ref }}
-  cancel-in-progress: true
-
 env:
   FLUTTER_VERSION: 3.50.4
   # Da aggiornare insieme alla versione (releases_macos.json, archivio x64).
@@ -26,7 +22,7 @@ jobs:
     # Mac Intel: quelli Arm (macos-latest) hanno code molto lunghe.
     # Non usare le varianti -large e -xlarge: sono a pagamento.
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: app
