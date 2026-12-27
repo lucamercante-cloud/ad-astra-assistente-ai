@@ -10,6 +10,7 @@ import { attachTranscriptionGateway } from '../src/api/transcription/transcripti
 import { TranscriptionService } from '../src/api/transcription/transcription.service';
 import { UsageModel } from '../src/api/usage/usage.model';
 import usageSrv from '../src/api/usage/usage.service';
+import { findCut, GroqWhisperProvider } from '../src/providers/groq-whisper.provider';
 import { DeepgramProvider, groupBySpeaker } from '../src/providers/deepgram.provider';
 
 const testUri = `mongodb://127.0.0.1:27017/ad-astra-test-${randomUUID()}`;
@@ -24,9 +25,16 @@ let deepgramServer: Server;
 let received: { request?: IncomingMessage, bytes: number, connections: number, socket?: WebSocket };
 let rejectWith: number | undefined;
 
+// finto Groq: conserva la durata di ogni file ricevuto
+let groq: Server;
+let groqFiles: number[];
+let groqStatus: number;
+
 const results = (transcript: string, isFinal: boolean) => JSON.stringify({
     type: 'Results',
     is_final: isFinal,
+    start: 0,
+    duration: 25,
     channel: {
         alternatives: [{
             transcript,
@@ -37,7 +45,7 @@ const results = (transcript: string, isFinal: boolean) => JSON.stringify({
     }
 });
 
-const connect = (token = 'token-di-prova', path = '/api/transcription/stream') =>
+const connect = (token = 'token-di-prova', path = '/api/transcription/stream?service=deepgram') =>
     new WebSocket(url + path, { headers: { Authorization: `Bearer ${token}` } });
 
 // raccoglie i messaggi e permette di aspettarne uno
@@ -65,12 +73,25 @@ const listen = (socket: WebSocket) => {
 const usedBy = async (service: string) =>
     (await usageSrv.list()).find(usage => usage.service === service)!.limits[0].used;
 
+const connectTo = (service: string) => connect(undefined, `/api/transcription/stream?service=${service}`);
+
+// rumore al posto della voce: il silenzio non viene inviato a Groq
+const speech = (seconds: number) => {
+    const pcm = Buffer.alloc(seconds * SECOND);
+    for (let i = 0; i < pcm.length; i += 2) {
+        pcm.writeInt16LE(i % 4 ? 3000 : -3000, i);
+    }
+    return pcm;
+};
+
+
 const listenOn = (target: Server) => new Promise<number>(resolve =>
     target.listen(0, '127.0.0.1', () => resolve((target.address() as AddressInfo).port)));
 
 before(async () => {
     process.env.APP_TOKEN = 'token-di-prova';
     process.env.DEEPGRAM_API_KEY = 'chiave-finta';
+    process.env.GROQ_API_KEY = 'chiave-finta';
     await mongoose.connect(testUri, { serverSelectionTimeoutMS: 5000 });
 
     deepgramServer = createServer();
@@ -97,20 +118,45 @@ before(async () => {
     });
     const port = await listenOn(deepgramServer);
 
+    groq = createServer(async (req, res) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+            chunks.push(chunk);
+        }
+        const body = Buffer.concat(chunks);
+        groqFiles.push(body.readUInt32LE(body.indexOf('WAVEfmt ') + 32) / SECOND);
+        res.writeHead(groqStatus, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+            segments: [
+                { start: 1, end: 2, text: ' Prima frase.' },
+                { start: 2, end: 3, text: ` Parte ${groqFiles.length}.` },
+                { start: 500, end: 501, text: ' Grazie.' }  // inventata: lì non c'è audio
+            ]
+        }));
+    });
+    const groqPort = await listenOn(groq);
+
     server = createServer(app);
-    attachTranscriptionGateway(server, new TranscriptionService(new DeepgramProvider(`ws://127.0.0.1:${port}/v1/listen`)));
+    attachTranscriptionGateway(server, new TranscriptionService({
+        deepgram: new DeepgramProvider(`ws://127.0.0.1:${port}/v1/listen`),
+        groq: new GroqWhisperProvider(`http://127.0.0.1:${groqPort}`)
+    }));
     url = `ws://127.0.0.1:${await listenOn(server)}`;
 });
 
 beforeEach(async () => {
     received = { bytes: 0, connections: 0 };
     rejectWith = undefined;
+    groqFiles = [];
+    groqStatus = 200;
     await UsageModel.deleteMany();
 });
 
 after(async () => {
     deepgram.clients.forEach(client => client.terminate());
     deepgramServer.close();
+    groq.closeAllConnections();
+    groq.close();
     server.closeAllConnections();
     server.close();
     await mongoose.connection.dropDatabase();
@@ -133,6 +179,7 @@ test('senza token o su un altro percorso la connessione è rifiutata', async () 
     });
     assert.equal(await statusOf(connect('sbagliato')), 401);
     assert.equal(await statusOf(connect('token-di-prova', '/api/altro')), 404);
+    assert.equal(await statusOf(connectTo('altro')), 400);
     assert.equal(received.connections, 0);
 });
 
@@ -212,4 +259,65 @@ test('una nuova registrazione chiude quella precedente', async () => {
     const secondClosed = new Promise(resolve => received.socket!.on('close', resolve));
     second.terminate();
     await secondClosed;
+});
+
+test('Groq: divide l\'audio in parti, in ordine, e conta i consumi', async () => {
+    const socket = connectTo('groq');
+    const client = listen(socket);
+    assert.equal((await client.next('ready')).service, 'groq');
+    for (let i = 0; i < 100; i++) {
+        socket.send(speech(1));
+    }
+    socket.send('{"type":"stop"}');
+    assert.equal((await client.next('end')).reason, 'completed');
+
+    const finals = client.messages.filter(message => message.type === 'final');
+    assert.equal(groqFiles.length, 2);
+    assert.ok(groqFiles[0] >= 75 && groqFiles[0] <= 80);
+    assert.equal(Math.round(groqFiles[0] + groqFiles[1]), 100);
+    assert.deepEqual(finals.map(final => final.segments), [
+        [{ speaker: null, text: 'Prima frase. Parte 1.', start: 1 }],
+        [{ speaker: null, text: 'Prima frase. Parte 2.', start: groqFiles[0] + 1 }]
+    ]);
+    assert.equal(finals[1].end, 100);
+
+    const limits = (await usageSrv.list()).find(usage => usage.service === 'groq-whisper')!.limits;
+    assert.deepEqual(limits.map(limit => limit.used), [2, 150, 150]);
+    assert.equal(await usedBy('deepgram'), 0);
+});
+
+test('Groq: taglia nella pausa e non invia il silenzio', async () => {
+    const audio = speech(80);
+    audio.fill(0, 77 * SECOND, 78 * SECOND);
+    const cut = findCut(audio) / SECOND;
+    assert.ok(cut > 77 && cut < 78);
+
+    const socket = connectTo('groq');
+    const client = listen(socket);
+    await client.next('ready');
+    socket.send(Buffer.alloc(5 * SECOND));
+    socket.send('{"type":"stop"}');
+    assert.deepEqual((await client.next('final')).segments, []);
+    await client.next('end');
+    assert.equal(groqFiles.length, 0);
+});
+
+test('Groq: se risponde con un errore l\'app viene avvisata', async () => {
+    groqStatus = 429;
+    const socket = connectTo('groq');
+    const client = listen(socket);
+    await client.next('ready');
+    socket.send(speech(5));
+    socket.send('{"type":"stop"}');
+    assert.equal((await client.next('end')).reason, 'unavailable');
+});
+
+test('automatico: Deepgram, poi Groq se il credito è finito o Deepgram rifiuta', async () => {
+    const serviceOf = async () => (await listen(connectTo('auto')).next('ready')).service;
+    assert.equal(await serviceOf(), 'deepgram');
+    rejectWith = 402;
+    assert.equal(await serviceOf(), 'groq');
+    rejectWith = undefined;
+    await usageSrv.reserve('deepgram', { microDollars: 180_000_000 - await usedBy('deepgram') });
+    assert.equal(await serviceOf(), 'groq');
 });

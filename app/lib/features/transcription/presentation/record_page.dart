@@ -1,11 +1,16 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
 import '../../../core/server_status.dart';
+import '../../usage/data/usage_repository.dart';
 import '../data/transcript_repository.dart';
+import '../domain/transcription_service.dart';
 import 'recording_controller.dart';
+import 'service_choice_controller.dart';
 import 'transcript_view.dart';
 
 class RecordPage extends ConsumerWidget {
@@ -24,7 +29,10 @@ class RecordPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Registra')),
       body: switch (recording.phase) {
-        RecordingPhase.idle => _StartView(notice: recording.notice),
+        RecordingPhase.idle => _StartView(
+          notice: recording.notice,
+          suggestGroq: recording.suggestGroq,
+        ),
         RecordingPhase.connecting => const Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -42,18 +50,26 @@ class RecordPage extends ConsumerWidget {
 }
 
 class _StartView extends ConsumerWidget {
-  const _StartView({required this.notice});
+  const _StartView({required this.notice, required this.suggestGroq});
 
   final String? notice;
+  final bool suggestGroq;
 
-  Future<void> _start(BuildContext context, WidgetRef ref) async {
+  Future<void> _start(
+    BuildContext context,
+    WidgetRef ref,
+    TranscriptionService service,
+  ) async {
+    final receiver = service == TranscriptionService.auto
+        ? 'Deepgram o Groq'
+        : service.label;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Hai il consenso di tutti?'),
-        content: const Text(
+        content: Text(
           'Prima di registrare avvisa le persone presenti e chiedi il loro '
-          'consenso. L\'audio viene inviato a Deepgram per la trascrizione; '
+          'consenso. L\'audio viene inviato a $receiver per la trascrizione; '
           'sul telefono si salva solo il testo.',
         ),
         actions: [
@@ -69,13 +85,15 @@ class _StartView extends ConsumerWidget {
       ),
     );
     if (confirmed ?? false) {
-      await ref.read(recordingProvider.notifier).start();
+      await ref.read(recordingProvider.notifier).start(service: service);
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final serverReady = ref.watch(serverStatusProvider) == ServerStatus.ready;
+    final service =
+        ref.watch(serviceChoiceProvider).value ?? TranscriptionService.auto;
 
     return Center(
       child: SingleChildScrollView(
@@ -93,15 +111,66 @@ class _StartView extends ConsumerWidget {
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleMedium,
             ),
+            if (suggestGroq)
+              FilledButton.tonalIcon(
+                onPressed: serverReady
+                    ? () => _start(context, ref, TranscriptionService.groq)
+                    : null,
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Continua con Groq'),
+              ),
+            SegmentedButton<TranscriptionService>(
+              showSelectedIcon: false,
+              segments: [
+                for (final item in TranscriptionService.values)
+                  ButtonSegment(value: item, label: Text(item.label)),
+              ],
+              selected: {service},
+              onSelectionChanged: (selection) => ref
+                  .read(serviceChoiceProvider.notifier)
+                  .choose(selection.single),
+            ),
+            Text(service.description, textAlign: TextAlign.center),
+            if (serverReady) const _QuotaText(),
             FilledButton.icon(
               // onPressed null disattiva il pulsante.
-              onPressed: serverReady ? () => _start(context, ref) : null,
+              onPressed: serverReady
+                  ? () => _start(context, ref, service)
+                  : null,
               icon: const Icon(Icons.fiber_manual_record),
               label: const Text('Inizia a registrare'),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Quota già usata: per ogni servizio conta il limite più vicino.
+class _QuotaText extends ConsumerWidget {
+  const _QuotaText();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final usage = ref.watch(usageProvider).value ?? const [];
+    final parts = <String>[];
+    for (final (name, label) in const [
+      ('deepgram', 'Deepgram'),
+      ('groq-whisper', 'Groq'),
+    ]) {
+      final limits = usage
+          .where((item) => item.service == name)
+          .expand((item) => item.limits)
+          .map((limit) => limit.percentage);
+      if (limits.isEmpty) continue;
+      final left = (90 - limits.reduce(max)).clamp(0, 90) / 90 * 100;
+      parts.add('$label ${left.round()}%');
+    }
+    if (parts.isEmpty) return const SizedBox.shrink();
+    return Text(
+      'Quota rimasta: ${parts.join(' · ')}',
+      style: Theme.of(context).textTheme.bodySmall,
     );
   }
 }
@@ -134,7 +203,7 @@ class _LiveView extends ConsumerWidget {
             RecordingPhase.stopping => 'Salvataggio...',
             _ => 'Registrazione in corso',
           }),
-          subtitle: const Text('Deepgram'),
+          subtitle: Text(recording.service?.label ?? ''),
           trailing: Text(
             formatDuration(recording.elapsed),
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -146,7 +215,14 @@ class _LiveView extends ConsumerWidget {
         ),
         Expanded(
           child: transcript == null || isEmpty
-              ? const Center(child: Text('In ascolto...'))
+              ? Center(
+                  child: Text(
+                    recording.service == TranscriptionService.groq
+                        ? 'In ascolto...\nIl testo arriva ogni 80 secondi circa.'
+                        : 'In ascolto...',
+                    textAlign: TextAlign.center,
+                  ),
+                )
               : TranscriptView(
                   transcript: transcript,
                   partial: recording.partial,

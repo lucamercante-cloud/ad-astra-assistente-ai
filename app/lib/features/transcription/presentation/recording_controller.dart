@@ -6,24 +6,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api_exception.dart';
 import '../../settings/presentation/settings_controller.dart';
+import '../../usage/data/usage_repository.dart';
 import '../data/microphone_service.dart';
 import '../data/transcript_repository.dart';
 import '../data/transcription_client.dart';
 import '../domain/transcript.dart';
+import '../domain/transcription_service.dart';
+import 'service_choice_controller.dart';
 
 enum RecordingPhase { idle, connecting, recording, reconnecting, stopping }
 
 class RecordingState {
   const RecordingState({
     this.phase = RecordingPhase.idle,
+    this.service,
     this.transcriptId,
     this.elapsed = Duration.zero,
     this.partial = '',
     this.notice,
     this.savedId,
+    this.suggestGroq = false,
   });
 
   final RecordingPhase phase;
+
+  /// Servizio in uso; null finché il server non risponde.
+  final TranscriptionService? service;
   final int? transcriptId;
   final Duration elapsed;
 
@@ -36,16 +44,21 @@ class RecordingState {
   /// Trascrizione appena salvata.
   final int? savedId;
 
+  /// Il credito Deepgram è finito: si può continuare con Groq.
+  final bool suggestGroq;
+
   bool get isActive => phase != RecordingPhase.idle;
 
   // Gli oggetti di stato non si modificano: se ne crea una copia aggiornata.
   RecordingState copyWith({
     RecordingPhase? phase,
+    TranscriptionService? service,
     int? transcriptId,
     Duration? elapsed,
     String? partial,
   }) => RecordingState(
     phase: phase ?? this.phase,
+    service: service ?? this.service,
     transcriptId: transcriptId ?? this.transcriptId,
     elapsed: elapsed ?? this.elapsed,
     partial: partial ?? this.partial,
@@ -58,19 +71,28 @@ final recordingProvider = NotifierProvider<RecordingController, RecordingState>(
 
 /// Motivo per cui la registrazione non può continuare, già in italiano.
 class _RecordingProblem implements Exception {
-  const _RecordingProblem(this.message, {this.canRetry = false});
+  const _RecordingProblem(
+    this.message, {
+    this.canRetry = false,
+    this.isLimit = false,
+  });
 
   final String message;
   final bool canRetry;
+  final bool isLimit;
 }
 
 class RecordingController extends Notifier<RecordingState> {
   static const _maxReconnections = 10;
   static const _reconnectPause = Duration(seconds: 3);
-  static const _stopTimeout = Duration(seconds: 15);
+  // Alla fine Groq elabora ancora l'ultima parte.
+  static const _stopTimeout = Duration(seconds: 45);
 
-  /// Audio conservato mentre manca la rete: circa 90 secondi.
-  static const _maxBufferedBytes = 90 * MicrophoneService.bytesPerSecond;
+  /// Cadute di fila, senza ricevere testo, dopo le quali si rinuncia.
+  static const _maxFailures = 5;
+
+  /// Audio accettato mentre manca la rete: circa 90 secondi.
+  static const _maxOfflineBytes = 90 * MicrophoneService.bytesPerSecond;
 
   // Numera le registrazioni: ciò che resta in sospeso di una vecchia si ignora.
   int _session = 0;
@@ -78,9 +100,14 @@ class RecordingController extends Notifier<RecordingState> {
   TranscriptionConnection? _connection;
   StreamSubscription<Uint8List>? _audio;
   Completer<void>? _ended;
+  String _stopReason = 'completed';
 
+  // Audio non ancora elaborato dal servizio: se la connessione cade si rimanda.
   final List<Uint8List> _buffer = [];
   int _bufferedBytes = 0;
+  int _offlineBytes = 0;
+  int _failures = 0;
+  TranscriptionService _service = TranscriptionService.auto;
   int _recordedBytes = 0;
 
   // Dopo una riconnessione il servizio riparte da zero, sia con i secondi sia
@@ -101,12 +128,15 @@ class RecordingController extends Notifier<RecordingState> {
     return const RecordingState();
   }
 
-  Future<void> start() async {
+  /// Senza [service] si usa quello scelto nella schermata.
+  Future<void> start({TranscriptionService? service}) async {
     if (state.isActive) return;
     state = const RecordingState(phase: RecordingPhase.connecting);
     _session++;
     _buffer.clear();
     _bufferedBytes = 0;
+    _offlineBytes = 0;
+    _failures = 0;
     _recordedBytes = 0;
     _startOffset = 0;
     _speakerOffset = 0;
@@ -121,11 +151,12 @@ class RecordingController extends Notifier<RecordingState> {
           'dell\'iPhone, alla voce Ad Astra.',
         );
       }
+      _service = service ?? await ref.read(serviceChoiceProvider.future);
       await _connect();
 
       final id = await ref
           .read(transcriptRepositoryProvider)
-          .create(service: 'deepgram', startedAt: DateTime.now());
+          .create(service: _service.name, startedAt: DateTime.now());
       state = state.copyWith(transcriptId: id);
 
       final audio = await microphone.start();
@@ -141,7 +172,7 @@ class RecordingController extends Notifier<RecordingState> {
       // La connessione potrebbe essere caduta mentre partiva il microfono.
       if (_connection == null) unawaited(_reconnect());
     } on _RecordingProblem catch (err) {
-      await _finish(err.message);
+      await _finish(err.message, isLimit: err.isLimit);
     } catch (_) {
       await _finish('Microfono non disponibile su questo dispositivo.');
     }
@@ -159,8 +190,15 @@ class RecordingController extends Notifier<RecordingState> {
     if (connection != null) {
       // Si aspettano gli ultimi testi, ma non all'infinito.
       final ended = _ended = Completer<void>();
+      _stopReason = 'lost';
       connection.requestStop();
       await ended.future.timeout(_stopTimeout, onTimeout: () {});
+      if (_stopReason != 'completed') {
+        await _finish(
+          'L\'ultima parte potrebbe mancare: il servizio si è chiuso.',
+        );
+        return;
+      }
     }
     await _finish(null);
   }
@@ -175,7 +213,7 @@ class RecordingController extends Notifier<RecordingState> {
       final settings = await ref.read(settingsProvider.future);
       connection = await ref
           .read(transcriptionClientProvider)
-          .connect(settings);
+          .connect(settings, _service);
     } on ApiException catch (err) {
       throw _RecordingProblem(
         err.kind.message,
@@ -203,13 +241,18 @@ class RecordingController extends Notifier<RecordingState> {
           return;
         }
         switch (event) {
-          case TranscriptionReady():
+          case TranscriptionReady(:final service):
             _connection = connection;
+            // Il servizio non cambia a metà, nemmeno dopo una riconnessione.
+            _service = service;
+            state = state.copyWith(service: service);
             if (!ready.isCompleted) ready.complete();
           case PartialText(:final text):
             state = state.copyWith(partial: text);
-          case FinalText(:final segments):
+          case FinalText(:final segments, :final end):
+            _failures = 0;
             _save(segments);
+            _forgetAudioBefore(_startOffset + end);
           case TranscriptionEnd(:final reason):
             failBeforeReady(reason);
             _onEnd(connection, reason);
@@ -231,17 +274,34 @@ class RecordingController extends Notifier<RecordingState> {
       state = state.copyWith(elapsed: elapsed);
     }
 
+    _buffer.add(chunk);
+    _bufferedBytes += chunk.length;
     final connection = _connection;
     if (connection != null) {
       connection.sendAudio(chunk);
       return;
     }
-    _buffer.add(chunk);
-    _bufferedBytes += chunk.length;
-    if (_bufferedBytes > _maxBufferedBytes) {
+    _offlineBytes += chunk.length;
+    if (_offlineBytes > _maxOfflineBytes) {
       _finish(
         'Connessione persa troppo a lungo. Il testo già ricevuto è salvo.',
       );
+    }
+  }
+
+  void _forgetAudioBefore(double seconds) {
+    // Ogni campione occupa 2 byte: si taglia solo tra un campione e l'altro.
+    final position = (seconds * MicrophoneService.sampleRate).round() * 2;
+    var extra = position - (_recordedBytes - _bufferedBytes);
+    while (extra > 0 && _buffer.isNotEmpty) {
+      final first = _buffer.removeAt(0);
+      if (first.length > extra) {
+        _buffer.insert(0, Uint8List.sublistView(first, extra));
+        _bufferedBytes -= extra;
+        return;
+      }
+      extra -= first.length;
+      _bufferedBytes -= first.length;
     }
   }
 
@@ -278,6 +338,7 @@ class RecordingController extends Notifier<RecordingState> {
     connection.close();
 
     if (state.phase == RecordingPhase.stopping) {
+      _stopReason = reason;
       final ended = _ended;
       if (ended != null && !ended.isCompleted) ended.complete();
       return;
@@ -285,10 +346,10 @@ class RecordingController extends Notifier<RecordingState> {
     if (state.phase != RecordingPhase.recording) return;
 
     final problem = _problemFor(reason);
-    if (problem.canRetry) {
+    if (problem.canRetry && ++_failures <= _maxFailures) {
       unawaited(_reconnect());
     } else {
-      _finish(problem.message);
+      _finish(problem.message, isLimit: problem.isLimit);
     }
   }
 
@@ -307,7 +368,7 @@ class RecordingController extends Notifier<RecordingState> {
       } on _RecordingProblem catch (err) {
         if (!isReconnecting()) return;
         if (!err.canRetry || attempt == _maxReconnections) {
-          await _finish(err.message);
+          await _finish(err.message, isLimit: err.isLimit);
           return;
         }
         await Future<void>.delayed(_reconnectPause);
@@ -324,8 +385,7 @@ class RecordingController extends Notifier<RecordingState> {
           (_recordedBytes - _bufferedBytes) / MicrophoneService.bytesPerSecond;
       _speakerOffset = _nextSpeaker;
       _buffer.forEach(connection.sendAudio);
-      _buffer.clear();
-      _bufferedBytes = 0;
+      _offlineBytes = 0;
       state = state.copyWith(phase: RecordingPhase.recording);
       return;
     }
@@ -333,7 +393,7 @@ class RecordingController extends Notifier<RecordingState> {
   }
 
   /// Chiude tutto e torna alla schermata iniziale; il testo ricevuto resta.
-  Future<void> _finish(String? notice) async {
+  Future<void> _finish(String? notice, {bool isLimit = false}) async {
     if (!state.isActive) return;
     final id = state.transcriptId;
     final elapsed = _durationOf(_recordedBytes);
@@ -367,7 +427,12 @@ class RecordingController extends Notifier<RecordingState> {
     // Una riconnessione potrebbe essere riuscita durante il salvataggio.
     _connection?.close();
     _connection = null;
-    state = RecordingState(notice: message, savedId: savedId);
+    state = RecordingState(
+      notice: message,
+      savedId: savedId,
+      suggestGroq: isLimit && _service != TranscriptionService.groq,
+    );
+    ref.invalidate(usageProvider);
   }
 
   Future<void> _stopMicrophone() async {
@@ -390,6 +455,7 @@ class RecordingController extends Notifier<RecordingState> {
     'limit' => const _RecordingProblem(
       'Limite gratuito raggiunto: registrazione fermata. '
       'Controlla la scheda Consumi.',
+      isLimit: true,
     ),
     'idle' => const _RecordingProblem(
       'Registrazione chiusa: nessun audio per 5 minuti.',

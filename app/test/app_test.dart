@@ -1,5 +1,6 @@
 import 'package:ad_astra/features/transcription/data/transcription_client.dart';
 import 'package:ad_astra/features/transcription/domain/transcript.dart';
+import 'package:ad_astra/features/transcription/domain/transcription_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -21,7 +22,7 @@ void main() {
     const hello = FinalText([
       TranscriptSegment(speaker: 0, text: 'Buongiorno.', start: 0),
       TranscriptSegment(speaker: 1, text: 'Salve!', start: 2),
-    ]);
+    ], end: 3);
 
     // Nei test di interfaccia il tempo è simulato: la chiusura dell'audio e il
     // database hanno bisogno anche di un po' di tempo reale.
@@ -111,8 +112,33 @@ void main() {
 
       expect(find.textContaining('Limite gratuito raggiunto'), findsOneWidget);
       expect(microphone.isOn, isFalse);
+
+      // propone Groq, senza cambiare la scelta salvata
+      await tester.tap(find.text('Continua con Groq'));
+      await settle(tester);
+      expect(find.textContaining('inviato a Groq'), findsOneWidget);
+      await tester.tap(find.text('Sì, registra'));
+      await settle(tester);
+      expect(client.requested.last, TranscriptionService.groq);
+      expect(find.textContaining('ogni 80 secondi'), findsOneWidget);
+      await tester.tap(find.text('Ferma e salva'));
+      await settle(tester);
       await openTab(tester, 'Archivio');
       expect(find.textContaining('Registrazione del'), findsOneWidget);
+    });
+
+    testWidgets('ricorda il servizio scelto e mostra la quota', (tester) async {
+      final settings = FakeSettingsRepository();
+      final client = FakeClient();
+      await tester.pumpApp(settings: settings, client: client);
+      expect(find.text('Quota rimasta: Deepgram 0%'), findsOneWidget);
+      await tester.tap(find.text('Groq'));
+      await settle(tester);
+      expect(settings.service, 'groq');
+      await startRecording(tester);
+      expect(client.requested, [TranscriptionService.groq]);
+      await tester.tap(find.text('Ferma e salva'));
+      await settle(tester);
     });
 
     testWidgets('senza voce non salva nulla', (tester) async {

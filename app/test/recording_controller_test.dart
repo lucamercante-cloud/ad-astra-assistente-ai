@@ -5,6 +5,7 @@ import 'package:ad_astra/features/transcription/data/transcript_repository.dart'
 import 'package:ad_astra/features/transcription/data/transcription_client.dart';
 import 'package:ad_astra/features/transcription/domain/transcript.dart';
 import 'package:ad_astra/features/transcription/presentation/recording_controller.dart';
+import 'package:ad_astra/features/transcription/domain/transcription_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,15 +37,17 @@ void main() {
   Future<void> settle([int ms = 50]) =>
       Future<void>.delayed(Duration(milliseconds: ms));
 
-  FinalText said(int speaker, String text, double start) => FinalText([
-    TranscriptSegment(speaker: speaker, text: text, start: start),
-  ]);
+  FinalText said(int speaker, String text, double start, {double end = 0}) =>
+      FinalText([
+        TranscriptSegment(speaker: speaker, text: text, start: start),
+      ], end: end);
 
   test('dopo una caduta si ricollega senza perdere audio', () async {
     await controller().start();
     microphone.speak(10);
     await settle();
-    client.last.emit(said(0, 'Prima.', 1));
+    // elaborati 7 secondi su 10: gli altri 3 vanno rimandati
+    client.last.emit(said(0, 'Prima.', 1, end: 7));
     await settle();
 
     // la rete cade: l'audio si conserva
@@ -59,7 +62,7 @@ void main() {
 
     expect(state().phase, RecordingPhase.recording);
     expect(client.connections, hasLength(2));
-    expect(client.last.receivedBytes, 5 * MicrophoneService.bytesPerSecond);
+    expect(client.last.receivedBytes, 8 * MicrophoneService.bytesPerSecond);
 
     client.last.emit(said(0, 'Dopo.', 2));
     await settle();
@@ -71,10 +74,16 @@ void main() {
         .watch(id)
         .first;
     expect(transcript!.summary.duration, const Duration(seconds: 15));
+    // la scelta automatica resta sul servizio usato all'inizio
+    expect(client.requested, [
+      TranscriptionService.auto,
+      TranscriptionService.deepgram,
+      TranscriptionService.deepgram,
+    ]);
     // tempi continui; la persona è nuova, perché il servizio riparte da zero
     expect(
       [for (final s in transcript.segments) (s.speaker, s.text, s.start)],
-      [(0, 'Prima.', 1.0), (1, 'Dopo.', 12.0)],
+      [(0, 'Prima.', 1.0), (1, 'Dopo.', 9.0)],
     );
   });
 
@@ -92,6 +101,17 @@ void main() {
     expect(state().notice, contains('Connessione persa'));
     expect(state().savedId, isNotNull);
     expect(microphone.isOn, isFalse);
+  });
+
+  test('se il servizio continua a cadere, rinuncia', () async {
+    await controller().start();
+    for (var i = 0; i < 6; i++) {
+      client.last.emit(const TranscriptionEnd('unavailable'));
+      await settle();
+    }
+    expect(state().phase, RecordingPhase.idle);
+    expect(state().notice, contains('non disponibile'));
+    expect(client.connections, hasLength(6));
   });
 
   test('fermare durante la riconnessione salva il testo', () async {

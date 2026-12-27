@@ -43,10 +43,13 @@ class Transcript {
       speakerNames[speaker] ?? 'Persona ${speaker + 1}';
 
   /// Unisce le frasi consecutive della stessa persona, per leggerle meglio.
+  /// Senza persone (Groq) ogni parte resta separata, o sarebbe un unico blocco.
   List<TranscriptSegment> get paragraphs {
     final result = <TranscriptSegment>[];
     for (final segment in segments) {
-      if (result.isNotEmpty && result.last.speaker == segment.speaker) {
+      if (segment.speaker != null &&
+          result.isNotEmpty &&
+          result.last.speaker == segment.speaker) {
         final last = result.removeLast();
         result.add(
           TranscriptSegment(

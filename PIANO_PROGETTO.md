@@ -43,8 +43,10 @@ Decisioni della tappa 2 (verificate il 26/12/2026):
 - Deepgram Nova-3, italiano, con `punctuate` e non `smart_format` (che trasforma "Secondo me" in "2º me") e con `mip_opt_out`.
 - Si salva **solo il testo**, mai l'audio. Il testo si salva man mano che arriva.
 - L'app invia PCM 16 bit, mono, 16 kHz. Deepgram accetta in diretta anche AAC (ADTS), provato: da usare per ridurre il traffico; serve contare il tempo e non i byte.
-- Se cade la rete l'app conserva fino a 90 secondi di audio e si ricollega; dopo la riconnessione le persone ricevono numeri nuovi.
-- Distinzione di chi parla: con voci sintetiche non è affidabile, da provare con persone vere.
+- L'app conserva in memoria l'audio non ancora elaborato e lo rimanda se cade la rete (fino a 90 secondi senza rete); dopo la riconnessione le persone ricevono numeri nuovi.
+- Distinzione di chi parla: in diretta non è precisa. Rielaborare la registrazione intera funziona meglio, ma richiede di conservare l'audio: **scartato** il 27/12/2026 perché troppo pesante.
+- Groq Whisper (`whisper-large-v3-turbo`): parti da 75-80 secondi, tagliate nel punto più silenzioso; il silenzio non si invia, perché Whisper inventa frasi. Circa 25 minuti all'ora e 105 al giorno.
+- Automatico passa a Groq anche se Deepgram rifiuta la connessione, ma solo all'avvio.
 - Registrazione e archivio funzionano solo sull'iPhone, non in Chrome.
 
 ## 4. Stack
@@ -112,7 +114,7 @@ Se i progetti di esempio usano una struttura diversa, **seguire gli esempi** e s
 |----------|------------------------------------------|----------|
 | Deepgram | 200 $ di credito iniziale, non si rinnova e non scade; **non inserire mai una carta** | 90% |
 | Groq (testi) | limiti giornalieri e al minuto, secondo il modello | 90% |
-| Groq Whisper (audio) | da verificare nella console; indicativi: 100 richieste e 7.200 secondi di audio al giorno, 1.800 secondi all'ora, minimo 10 secondi conteggiati per richiesta | 90% |
+| Groq Whisper (audio) | verificati il 27/12/2026: 100 richieste al giorno e 1.800 secondi di audio all'ora; dalla documentazione: 7.200 secondi al giorno, minimo 10 secondi conteggiati per richiesta | 90% |
 | Pl@ntNet | 500 identificazioni al giorno | 450 |
 | Google Vision | 1.000 usi al mese | 900 |
 | Render (traffico in uscita) | 5 GB al mese per tutto il workspace; **non inserire mai una carta** | 4,5 GB |

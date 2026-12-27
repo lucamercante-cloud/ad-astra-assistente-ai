@@ -9,6 +9,7 @@ import 'package:ad_astra/features/settings/data/settings_repository.dart';
 import 'package:ad_astra/features/settings/domain/app_settings.dart';
 import 'package:ad_astra/features/transcription/data/microphone_service.dart';
 import 'package:ad_astra/features/transcription/data/transcription_client.dart';
+import 'package:ad_astra/features/transcription/domain/transcription_service.dart';
 import 'package:ad_astra/main.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -25,6 +26,13 @@ class FakeSettingsRepository implements SettingsRepository {
     : saved = AppSettings(serverUrl: testServer, token: token);
 
   AppSettings saved;
+  String? service;
+
+  @override
+  Future<String?> loadService() async => service;
+
+  @override
+  Future<void> saveService(String service) async => this.service = service;
 
   @override
   Future<AppSettings> load() async => saved;
@@ -64,16 +72,27 @@ class FakeMicrophone implements MicrophoneService {
 /// Finto servizio di trascrizione, comandato dal test.
 class FakeClient implements TranscriptionClient {
   final connections = <FakeConnection>[];
+  final requested = <TranscriptionService>[];
   bool online = true;
 
   FakeConnection get last => connections.last;
 
   @override
-  Future<TranscriptionConnection> connect(AppSettings settings) async {
+  Future<TranscriptionConnection> connect(
+    AppSettings settings,
+    TranscriptionService service,
+  ) async {
+    requested.add(service);
     if (!online) throw const ApiException(ApiErrorKind.offline);
     final connection = FakeConnection();
     connections.add(connection);
-    connection.emit(const TranscriptionReady());
+    connection.emit(
+      TranscriptionReady(
+        service == TranscriptionService.auto
+            ? TranscriptionService.deepgram
+            : service,
+      ),
+    );
     return connection;
   }
 }

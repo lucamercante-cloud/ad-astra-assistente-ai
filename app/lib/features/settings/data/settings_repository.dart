@@ -9,6 +9,7 @@ final settingsRepositoryProvider = Provider((ref) => SettingsRepository());
 class SettingsRepository {
   static const _serverUrlKey = 'server_url';
   static const _tokenKey = 'app_token';
+  static const _serviceKey = 'transcription_service';
 
   static const _storage = FlutterSecureStorage(
     // Il token resta su questo iPhone: non finisce nei backup su altri telefoni.
@@ -25,6 +26,11 @@ class SettingsRepository {
       token: await _storage.read(key: _tokenKey) ?? '',
     );
   }
+
+  Future<String?> loadService() => _storage.read(key: _serviceKey);
+
+  Future<void> saveService(String service) =>
+      _storage.write(key: _serviceKey, value: service);
 
   Future<void> save(AppSettings settings) async {
     await _storage.write(key: _serverUrlKey, value: settings.serverUrl);

@@ -5,11 +5,17 @@ export type TranscriptSegment = {
     start: number;  // secondi dall'inizio della sessione
 }
 
+export type TranscriptionServiceName = 'deepgram' | 'groq';
+
+// 'auto': Deepgram e, se non è utilizzabile, Groq
+export type TranscriptionChoice = 'auto' | TranscriptionServiceName;
+
 export type TranscriptionEndReason = 'completed' | 'limit' | 'unavailable' | 'idle' | 'replaced';
 
 // messaggi inviati all'app sul WebSocket
 export type TranscriptionMessage =
-    | { type: 'ready' }
+    | { type: 'ready', service: TranscriptionServiceName }
     | { type: 'partial', text: string }                     // provvisorio, può ancora cambiare
-    | { type: 'final', segments: TranscriptSegment[] }      // definitivo, da salvare
+    // definitivo, da salvare; end: secondi di audio già elaborati, che l'app può dimenticare
+    | { type: 'final', segments: TranscriptSegment[], end: number }
     | { type: 'end', reason: TranscriptionEndReason };

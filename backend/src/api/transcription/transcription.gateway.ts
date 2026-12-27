@@ -2,17 +2,19 @@ import { IncomingMessage, Server } from "http";
 import { Duplex } from "stream";
 import { RawData, WebSocket, WebSocketServer } from "ws";
 import { isValidAuthorization } from "../../utils/auth/authenticated.middleware";
+import { TranscriptionChoice } from "./transcription.entity";
 import transcriptionSrv, { TranscriptionService } from "./transcription.service";
 
 const STREAM_PATH = '/api/transcription/stream';
+const CHOICES: TranscriptionChoice[] = ['auto', 'deepgram', 'groq'];
 const PING_INTERVAL = 20_000;
 
 const reject = (socket: Duplex, status: string) => {
     socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
 
-const handleConnection = (socket: WebSocket, service: TranscriptionService) => {
-    const session = service.open(message => {
+const handleConnection = (socket: WebSocket, service: TranscriptionService, choice: TranscriptionChoice) => {
+    const session = service.open(choice, message => {
         if (socket.readyState !== WebSocket.OPEN) {
             return;
         }
@@ -64,10 +66,16 @@ export const attachTranscriptionGateway = (server: Server, service: Transcriptio
             reject(socket, '401 Unauthorized');
             return;
         }
-        if (req.url !== STREAM_PATH) {
+        const [path, query] = (req.url ?? '').split('?');
+        if (path !== STREAM_PATH) {
             reject(socket, '404 Not Found');
             return;
         }
-        wss.handleUpgrade(req, socket, head, ws => handleConnection(ws, service));
+        const choice = (new URLSearchParams(query).get('service') ?? 'auto') as TranscriptionChoice;
+        if (!CHOICES.includes(choice)) {
+            reject(socket, '400 Bad Request');
+            return;
+        }
+        wss.handleUpgrade(req, socket, head, ws => handleConnection(ws, service, choice));
     });
 }

@@ -9,7 +9,7 @@ export const usageLimits: Record<UsageService, UsageLimit[]> = {
     ],
     // da compilare quando si sceglie il modello (PIANO_PROGETTO.md, sezione 11)
     'groq-text': [],
-    // valori indicativi, da verificare nella console di Groq
+    // letti dalle risposte di Groq il 27/12/2026; il limite giornaliero di audio viene dalla documentazione
     'groq-whisper': [
         { unit: 'requests', period: 'day', quota: 100, threshold: 90 },
         { unit: 'audioSeconds', period: 'hour', quota: 1800, threshold: 1620 },

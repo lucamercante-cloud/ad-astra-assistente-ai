@@ -1,24 +1,22 @@
 import { UsageLimitError } from "../../errors/usage-limit.error";
-import deepgramProvider, { DEEPGRAM_MICRO_DOLLARS_PER_MINUTE } from "../../providers/deepgram.provider";
+import deepgramProvider from "../../providers/deepgram.provider";
+import groqWhisperProvider from "../../providers/groq-whisper.provider";
 import { BYTES_PER_SECOND, TranscriptionProvider, TranscriptionStream } from "../../providers/transcription.provider";
 import usageSrv from "../usage/usage.service";
-import { TranscriptionEndReason, TranscriptionMessage } from "./transcription.entity";
+import { TranscriptionChoice, TranscriptionEndReason, TranscriptionMessage, TranscriptionServiceName } from "./transcription.entity";
 
-// si prenota l'uso a blocchi, sempre prima di inoltrare l'audio
-const BLOCK_SECONDS = 10;
-const BLOCK_BYTES = BLOCK_SECONDS * BYTES_PER_SECOND;
 // margine per il testo inviato all'app e per le intestazioni di rete
-const BLOCK_TRAFFIC = Math.ceil(BLOCK_BYTES * 1.1);
-const BLOCK_COST = Math.ceil(DEEPGRAM_MICRO_DOLLARS_PER_MINUTE * BLOCK_SECONDS / 60);
+const TRAFFIC_MARGIN = 1.1;
 
-// audio in attesa oltre il quale si chiude: circa 2 minuti
-const MAX_PENDING_BYTES = 120 * BYTES_PER_SECOND;
+// audio in attesa oltre il quale si chiude; dopo una riconnessione l'app ne rimanda alcuni minuti
+const MAX_PENDING_BYTES = 300 * BYTES_PER_SECOND;
 const IDLE_TIMEOUT = 5 * 60_000;
 
 type Notify = (message: TranscriptionMessage) => void;
 
 // una registrazione in corso, dall'apertura alla chiusura
 export class TranscriptionSession {
+    private provider: TranscriptionProvider;
     private stream?: TranscriptionStream;
     private queue: Promise<void> = Promise.resolve();
     private pendingBytes = 0;
@@ -28,22 +26,14 @@ export class TranscriptionSession {
     private endReason: TranscriptionEndReason = 'completed';
     private idleTimer?: NodeJS.Timeout;
 
-    constructor(private readonly provider: TranscriptionProvider, private readonly notify: Notify) { }
+    // providers: in ordine di preferenza, si passa al successivo solo prima di iniziare
+    constructor(private readonly providers: TranscriptionProvider[], private readonly notify: Notify) {
+        this.provider = providers[0];
+    }
 
     async start(): Promise<void> {
         try {
-            // il primo blocco si prenota subito: se il limite è raggiunto non si apre nemmeno Deepgram
-            await this.reserveBlock();
-            const stream = await this.provider.open({
-                onPartial: text => this.notify({ type: 'partial', text }),
-                onFinal: segments => this.notify({ type: 'final', segments }),
-                onClose: err => {
-                    if (err) {
-                        console.error(err);
-                    }
-                    this.end(err ? 'unavailable' : this.endReason);
-                }
-            });
+            const stream = await this.openFirstAvailable();
             // l'app potrebbe essersi scollegata durante l'attesa
             if (this.ended) {
                 stream.abort();
@@ -51,7 +41,7 @@ export class TranscriptionSession {
             }
             this.stream = stream;
             this.resetIdleTimer();
-            this.notify({ type: 'ready' });
+            this.notify({ type: 'ready', service: this.provider.name });
         } catch (err) {
             this.fail(err);
         }
@@ -109,10 +99,38 @@ export class TranscriptionSession {
         this.stream?.abort();
     }
 
+    private async openFirstAvailable(): Promise<TranscriptionStream> {
+        let error: unknown;
+        for (const provider of this.providers) {
+            this.provider = provider;
+            this.reservedBytes = 0;
+            try {
+                // il primo blocco si prenota subito: se il limite è raggiunto il servizio non si apre nemmeno
+                await this.reserveBlock();
+                return await provider.open({
+                    onPartial: text => this.notify({ type: 'partial', text }),
+                    onFinal: (segments, end) => this.notify({ type: 'final', segments, end }),
+                    onClose: err => {
+                        if (err) {
+                            console.error(err);
+                        }
+                        this.end(err ? 'unavailable' : this.endReason);
+                    }
+                });
+            } catch (err) {
+                console.error(`${provider.name} not available`, err);
+                error = err;
+            }
+        }
+        throw error;
+    }
+
     private async reserveBlock(): Promise<void> {
-        await usageSrv.reserve('render', { bytes: BLOCK_TRAFFIC });
-        await usageSrv.reserve('deepgram', { microDollars: BLOCK_COST });
-        this.reservedBytes += BLOCK_BYTES;
+        const { usageService, blockSeconds, blockUsage } = this.provider;
+        const bytes = blockSeconds * BYTES_PER_SECOND;
+        await usageSrv.reserve(usageService, blockUsage);
+        await usageSrv.reserve('render', { bytes: Math.ceil(bytes * TRAFFIC_MARGIN) });
+        this.reservedBytes += bytes;
     }
 
     private fail(err: unknown): void {
@@ -148,13 +166,18 @@ export class TranscriptionSession {
 export class TranscriptionService {
     private current?: TranscriptionSession;
 
-    constructor(private readonly provider: TranscriptionProvider = deepgramProvider) { }
+    constructor(private readonly providers: Record<TranscriptionServiceName, TranscriptionProvider> = {
+        deepgram: deepgramProvider,
+        groq: groqWhisperProvider
+    }) { }
 
     // una sola registrazione alla volta: se l'app si ricollega, la vecchia si chiude
     // e non continua a consumare credito
-    open(notify: Notify): TranscriptionSession {
+    open(choice: TranscriptionChoice, notify: Notify): TranscriptionSession {
         this.current?.abort('replaced');
-        const session = new TranscriptionSession(this.provider, message => {
+        const { deepgram, groq } = this.providers;
+        const providers = choice === 'auto' ? [deepgram, groq] : [this.providers[choice]];
+        const session = new TranscriptionSession(providers, message => {
             if (message.type === 'end' && this.current === session) {
                 this.current = undefined;
             }

@@ -4,7 +4,8 @@ import { SAMPLE_RATE, TranscriptionHandlers, TranscriptionProvider, Transcriptio
 
 // Prezzo pieno, non quello in promozione: 0,0077 $ (Nova-3) + 0,0020 $ (chi parla) al minuto.
 // https://deepgram.com/pricing, verificato il 26/12/2026
-export const DEEPGRAM_MICRO_DOLLARS_PER_MINUTE = 9700;
+const MICRO_DOLLARS_PER_MINUTE = 9700;
+const BLOCK_SECONDS = 10;
 
 const OPEN_TIMEOUT = 10_000;
 const FINISH_TIMEOUT = 10_000;
@@ -35,6 +36,11 @@ export const groupBySpeaker = (words: DeepgramWord[]): TranscriptSegment[] => {
 }
 
 export class DeepgramProvider implements TranscriptionProvider {
+    readonly name = 'deepgram';
+    readonly usageService = 'deepgram';
+    readonly blockSeconds = BLOCK_SECONDS;
+    readonly blockUsage = { microDollars: Math.ceil(MICRO_DOLLARS_PER_MINUTE * BLOCK_SECONDS / 60) };
+
     constructor(private readonly baseUrl = 'wss://api.deepgram.com/v1/listen') { }
 
     async open(handlers: TranscriptionHandlers): Promise<TranscriptionStream> {
@@ -90,12 +96,13 @@ export class DeepgramProvider implements TranscriptionProvider {
             try {
                 const message = JSON.parse(data.toString());
                 const alternative = message.type === 'Results' ? message.channel?.alternatives?.[0] : undefined;
-                if (!alternative?.transcript) {
+                if (!alternative) {
                     return;
                 }
                 if (message.is_final) {
-                    handlers.onFinal(groupBySpeaker(alternative.words ?? []));
-                } else {
+                    // anche senza testo: l'app sa che quell'audio è stato elaborato
+                    handlers.onFinal(groupBySpeaker(alternative.words ?? []), message.start + message.duration);
+                } else if (alternative.transcript) {
                     handlers.onPartial(alternative.transcript);
                 }
             } catch (err) {

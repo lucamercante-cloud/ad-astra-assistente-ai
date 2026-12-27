@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api_exception.dart';
 import '../../settings/domain/app_settings.dart';
 import '../domain/transcript.dart';
+import '../domain/transcription_service.dart';
 
 final transcriptionClientProvider = Provider((ref) => TranscriptionClient());
 
@@ -20,7 +21,9 @@ sealed class TranscriptionEvent {
     if (data is! String) return null;
     final json = jsonDecode(data) as Map<String, dynamic>;
     return switch (json['type']) {
-      'ready' => const TranscriptionReady(),
+      'ready' => TranscriptionReady(
+        TranscriptionService.parse(json['service'] as String?),
+      ),
       'partial' => PartialText(json['text'] as String),
       'final' => FinalText([
         for (final item in json['segments'] as List)
@@ -29,7 +32,7 @@ sealed class TranscriptionEvent {
             text: item['text'] as String,
             start: (item['start'] as num).toDouble(),
           ),
-      ]),
+      ], end: (json['end'] as num).toDouble()),
       'end' => TranscriptionEnd(json['reason'] as String),
       _ => null,
     };
@@ -37,7 +40,10 @@ sealed class TranscriptionEvent {
 }
 
 class TranscriptionReady extends TranscriptionEvent {
-  const TranscriptionReady();
+  const TranscriptionReady(this.service);
+
+  /// Servizio realmente in uso, anche quando la scelta è automatica.
+  final TranscriptionService service;
 }
 
 class PartialText extends TranscriptionEvent {
@@ -46,8 +52,11 @@ class PartialText extends TranscriptionEvent {
 }
 
 class FinalText extends TranscriptionEvent {
-  const FinalText(this.segments);
+  const FinalText(this.segments, {required this.end});
   final List<TranscriptSegment> segments;
+
+  /// Secondi di audio già elaborati in questa connessione.
+  final double end;
 }
 
 class TranscriptionEnd extends TranscriptionEvent {
@@ -68,7 +77,10 @@ class TranscriptionClient {
   /// Generoso perché il server potrebbe doversi svegliare.
   static const _connectTimeout = Duration(seconds: 90);
 
-  Future<TranscriptionConnection> connect(AppSettings settings) async {
+  Future<TranscriptionConnection> connect(
+    AppSettings settings,
+    TranscriptionService service,
+  ) async {
     if (settings.token.isEmpty) {
       throw const ApiException(ApiErrorKind.missingToken);
     }
@@ -76,7 +88,7 @@ class TranscriptionClient {
     // https diventa wss, http (solo in locale) diventa ws.
     final base = settings.serverUrl.replaceFirst('http', 'ws');
     final pending = WebSocket.connect(
-      '$base/api/transcription/stream',
+      '$base/api/transcription/stream?service=${service.name}',
       headers: {'Authorization': 'Bearer ${settings.token}'},
       compression: CompressionOptions.compressionOff,
     );
